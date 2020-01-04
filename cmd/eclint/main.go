@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
@@ -86,48 +87,61 @@ func main() { //nolint:funlen
 		}
 	}
 
-	args := flag.Args()
-
-	files, err := eclint.ListFiles(log, args...)
-	if err != nil {
-		log.Error(err, "error while handling the arguments")
-		flag.Usage()
-		os.Exit(1)
-
-		return
-	}
-
-	log.V(1).Info("files", "count", len(files), "exclude", opt.Exclude)
-
 	if opt.Summary {
 		opt.ShowAllErrors = true
 		opt.ShowErrorQuantity = 0
 	}
 
+	args := flag.Args()
+
+	filesChan, errChan := eclint.ListFilesContext(context.TODO(), log, args...)
+
 	c := 0
 
-	for _, filename := range files {
-		// Skip excluded files
-		if opt.Exclude != "" {
-			ok, err := editorconfig.FnmatchCase(opt.Exclude, filename)
+outter:
+	for {
+	inner:
+		select {
+		case filename, ok := <-filesChan:
+			if !ok {
+				break outter
+			}
+
+			// Skip excluded files
+			if opt.Exclude != "" {
+				ok, err := editorconfig.FnmatchCase(opt.Exclude, filename)
+				if err != nil {
+					log.Error(err, "exclude pattern failure", "exclude", opt.Exclude)
+					c++
+
+					break outter
+				}
+
+				if ok {
+					log.V(2).Info("exclude", "filename", filename)
+					break inner
+				}
+			}
+
+			log.V(2).Info("index", "filename", filename)
+
+			errs := eclint.Lint(filename, opt.Log)
+			c += len(errs)
+
+			err := eclint.PrintErrors(opt, filename, errs)
 			if err != nil {
-				log.Error(err, "exclude pattern failure", "exclude", opt.Exclude)
-				c++
-
-				break
+				log.Error(err, "print errors failure", "filename", filename)
 			}
 
+		case err, ok := <-errChan:
 			if ok {
-				continue
+				c++
+				log.Error(err, "error while handling the arguments")
+				flag.Usage()
+
+				break outter
 			}
-		}
-
-		errs := eclint.Lint(filename, opt.Log)
-		c += len(errs)
-
-		err := eclint.PrintErrors(opt, filename, errs)
-		if err != nil {
-			log.Error(err, "print errors failure", "filename", filename)
+			errChan = nil
 		}
 	}
 
