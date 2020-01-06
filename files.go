@@ -36,6 +36,8 @@ func ListFilesContext(ctx context.Context, log logr.Logger, args ...string) (<-c
 }
 
 // ListFiles returns the list of files based on the input.
+//
+// Deprecated: use ListFilesContext
 func ListFiles(log logr.Logger, args ...string) ([]string, error) {
 	filesChan, errChan := ListFilesContext(context.Background(), log, args...)
 
@@ -43,6 +45,8 @@ func ListFiles(log logr.Logger, args ...string) ([]string, error) {
 }
 
 // WalkContext iterates on each path item recursively (asynchronously)
+//
+// Future work: use godirwalk
 func WalkContext(ctx context.Context, paths ...string) (<-chan string, <-chan error) {
 	filesChan := make(chan string, pageSize)
 	errChan := make(chan error, 1)
@@ -76,6 +80,8 @@ func WalkContext(ctx context.Context, paths ...string) (<-chan string, <-chan er
 }
 
 // Walk iterates on each path item recursively.
+//
+// Deprecated: use WalkContext
 func Walk(log logr.Logger, paths ...string) ([]string, error) {
 	filesChan, errChan := WalkContext(context.Background(), paths...)
 

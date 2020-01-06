@@ -6,45 +6,37 @@ import (
 	"testing"
 
 	tlogr "github.com/go-logr/logr/testing"
+	"github.com/logrusorgru/aurora"
 	"gitlab.com/greut/eclint"
 )
 
-func TestPrintErrors(t *testing.T) {
+func TestPrintError(t *testing.T) {
 	tests := []struct {
 		Name      string
 		HasOutput bool
-		Errors    []error
+		Error     error
 	}{
 		{
-			Name:      "no errors",
-			HasOutput: false,
-			Errors:    []error{},
-		}, {
 			Name:      "simple error",
 			HasOutput: true,
-			Errors: []error{
-				errors.New("random error"),
-			},
+			Error:     errors.New("random error"),
 		}, {
 			Name:      "validation error",
 			HasOutput: true,
-			Errors: []error{
-				eclint.ValidationError{},
-			},
+			Error:     eclint.ValidationError{},
 		}, {
 			Name:      "complete validation error",
 			HasOutput: true,
-			Errors: []error{
-				eclint.ValidationError{
-					Line:     []byte("Hello"),
-					Index:    1,
-					Position: 2,
-				},
+			Error: eclint.ValidationError{
+				Line:     []byte("Hello"),
+				Index:    1,
+				Position: 2,
 			},
 		},
 	}
 
 	l := tlogr.TestLogger{}
+	au := aurora.NewAurora(false)
 
 	for _, tc := range tests {
 		tc := tc
@@ -57,7 +49,7 @@ func TestPrintErrors(t *testing.T) {
 				Log:    l,
 				Stdout: buf,
 			}
-			err := eclint.PrintErrors(opt, tc.Name, tc.Errors)
+			err := eclint.PrintError(opt, au, tc.Name, tc.Error)
 			if err != nil {
 				t.Error("no errors were expected")
 			}

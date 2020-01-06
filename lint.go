@@ -3,6 +3,7 @@ package eclint
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -227,6 +228,90 @@ func overrideUsingPrefix(def *editorconfig.Definition, prefix string) error {
 	}
 
 	return nil
+}
+
+// LintContext does lint but with a context
+func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan error {
+	errsChan := make(chan error, 10) // could be error quantity
+
+	log.V(1).Info("lint", "filename", filename)
+
+	go func() {
+		defer close(errsChan)
+
+		// XXX editorconfig should be able to treat a flux of
+		// filenames with caching capabilities.
+		def, err := editorconfig.GetDefinitionForFilename(filename)
+		if err != nil {
+			errsChan <- fmt.Errorf("cannot open file %s. %w", filename, err)
+			return
+		}
+
+		fp, err := os.Open(filename)
+		if err != nil {
+			errsChan <- fmt.Errorf("cannot open %s. %w", filename, err)
+			return
+		}
+
+		defer fp.Close()
+
+		err = overrideUsingPrefix(def, "eclint_")
+		if err != nil {
+			errsChan <- err
+			return
+		}
+
+		r := bufio.NewReader(fp)
+
+		ok, err := probeReadable(fp, r)
+		if err != nil {
+			errsChan <- fmt.Errorf("cannot read %s. %w", filename, err)
+			return
+		}
+
+		if !ok {
+			log.V(2).Info("skipped unreadable or empty file", "filename", filename)
+			return
+		}
+
+		charset, isBinary, err := ProbeCharsetOrBinary(r, def.Charset, log)
+		if err != nil {
+			errsChan <- err
+			return
+		}
+
+		if isBinary {
+			log.V(2).Info("binary file detected and skipped", "filename", filename)
+			return
+		}
+
+		log.V(2).Info("charset probed", "filename", filename, "charset", charset)
+
+		// FIXME: validateContext(ctx, ...)
+		errs := validate(r, charset, log, def)
+
+		// Enrich the errors with the filename
+		for _, err := range errs {
+			if ve, ok := err.(ValidationError); ok {
+				ve.Filename = filename
+				err = ve
+			}
+
+			if err != nil {
+				// it's probably a bad idea to thave the channel used for
+				// the usual error as well.
+				select {
+				case <-ctx.Done():
+					errsChan <- ctx.Err()
+				case errsChan <- err:
+					// everything is fine
+				}
+			}
+		}
+
+	}()
+
+	return errsChan
 }
 
 // Lint does the hard work of validating the given file.

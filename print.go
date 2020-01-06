@@ -2,67 +2,92 @@ package eclint
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"strconv"
 
 	"github.com/logrusorgru/aurora"
 )
 
-// PrintErrors is the rich output of the program.
-func PrintErrors(opt Option, filename string, errors []error) error {
+// PrintErrorsContext is the rich output of the program.
+func PrintErrorsContext(ctx context.Context, opt Option, filename string, errsChan <-chan error) (int, error) {
+
 	counter := 0
 
-	log := opt.Log
+	//log := opt.Log
 	stdout := opt.Stdout
 
 	au := aurora.NewAurora(opt.IsTerminal && !opt.NoColors)
 
-	for _, err := range errors {
-		if err != nil {
-			if counter == 0 && !opt.Summary {
-				fmt.Fprintf(stdout, "%s:\n", au.Magenta(filename))
-			}
+outter:
+	for {
+		select {
+		case <-ctx.Done():
+			return counter, ctx.Err()
+		case err, ok := <-errsChan:
+			if ok {
+				if counter == 0 && !opt.Summary {
+					fmt.Fprintf(stdout, "%s:\n", au.Magenta(filename))
+				}
 
-			if ve, ok := err.(ValidationError); ok {
-				log.V(4).Info("lint error", "error", ve)
+				e := PrintError(opt, au, filename, err)
+				if e != nil {
+					return counter, e
+				}
 
-				if !opt.Summary {
-					vi := au.Green(strconv.Itoa(ve.Index + 1))
-					vp := au.Green(strconv.Itoa(ve.Position + 1))
-					fmt.Fprintf(stdout, "%s:%s: %s\n", vi, vp, ve.Message)
+				counter++
 
-					l, err := errorAt(au, ve.Line, ve.Position)
-					if err != nil {
-						log.Error(err, "line formating failure", "error", ve)
-						return err
-					}
-
-					fmt.Fprintln(stdout, l)
+				if ok := printSkipping(opt, counter); ok {
+					break
 				}
 			} else {
-				log.V(2).Info("lint error", "filename", filename, "error", err.Error())
-				fmt.Fprintln(stdout, err)
-			}
-
-			counter++
-
-			if opt.ShowErrorQuantity > 0 && counter >= opt.ShowErrorQuantity && len(errors) > counter {
-				fmt.Fprintln(
-					stdout,
-					fmt.Sprintf(" ... skipping at most %s errors", au.BrightRed(strconv.Itoa(len(errors)-counter))),
-				)
-
-				break
+				break outter
 			}
 		}
 	}
 
-	if counter > 0 {
+	return counter, nil
+}
+
+// printSkipping
+func printSkipping(opt Option, counter int) bool {
+	if opt.ShowErrorQuantity > 0 && counter >= opt.ShowErrorQuantity {
+		fmt.Fprintln(
+			opt.Stdout,
+			fmt.Sprintf(" ... some errors were skipped."),
+		)
+
+		return true
+	}
+
+	return false
+}
+
+// PrintError prints one error
+func PrintError(opt Option, au aurora.Aurora, filename string, err error) error {
+
+	log := opt.Log
+	stdout := opt.Stdout
+
+	if ve, ok := err.(ValidationError); ok {
+		log.V(4).Info("lint error", "error", ve)
+
 		if !opt.Summary {
-			fmt.Fprintln(stdout, "")
-		} else {
-			fmt.Fprintf(stdout, "%s: %d errors\n", au.Magenta(filename), counter)
+			vi := au.Green(strconv.Itoa(ve.Index + 1))
+			vp := au.Green(strconv.Itoa(ve.Position + 1))
+			fmt.Fprintf(stdout, "%s:%s: %s\n", vi, vp, ve.Message)
+
+			l, err := errorAt(au, ve.Line, ve.Position)
+			if err != nil {
+				log.Error(err, "line formating failure", "error", ve)
+				return err
+			}
+
+			fmt.Fprintln(stdout, l)
 		}
+	} else {
+		log.V(2).Info("lint error", "filename", filename, "error", err.Error())
+		fmt.Fprintln(stdout, err)
 	}
 
 	return nil

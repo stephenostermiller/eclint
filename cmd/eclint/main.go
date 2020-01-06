@@ -125,13 +125,13 @@ outter:
 
 			log.V(2).Info("index", "filename", filename)
 
-			errs := eclint.Lint(filename, opt.Log)
-			c += len(errs)
-
-			err := eclint.PrintErrors(opt, filename, errs)
+			errChan := eclint.LintContext(context.TODO(), filename, opt.Log)
+			total, err := eclint.PrintErrorsContext(context.TODO(), opt, filename, errChan)
 			if err != nil {
 				log.Error(err, "print errors failure", "filename", filename)
 			}
+
+			c += total
 
 		case err, ok := <-errChan:
 			if ok {
