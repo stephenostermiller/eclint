@@ -28,169 +28,210 @@ const (
 	Utf8 = "utf-8"
 )
 
-// validate is where the validations rules are applied
-func validate( //nolint:funlen,gocyclo
-	r io.Reader, charset string,
+// validateContext is where the validations rules are applied
+func validateContext( //nolint:funlen,gocyclo
+	ctx context.Context,
+	r io.Reader,
+	charset string,
 	log logr.Logger,
 	def *editorconfig.Definition,
-) []error {
-	indentSize, _ := strconv.Atoi(def.IndentSize)
+) <-chan error {
+	errChan := make(chan error)
 
-	var lastLine []byte
+	go func() {
+		defer close(errChan)
 
-	var lastIndex int
+		indentSize, _ := strconv.Atoi(def.IndentSize)
 
-	errs := make([]error, 0)
+		var lastLine []byte
 
-	var insideBlockComment bool
+		var lastIndex int
 
-	var blockCommentStart []byte
+		var insideBlockComment bool
 
-	var blockComment []byte
+		var blockCommentStart []byte
 
-	var blockCommentEnd []byte
+		var blockComment []byte
 
-	if def.IndentStyle != "" && def.IndentStyle != UnsetValue {
-		bs, ok := def.Raw["block_comment_start"]
-		if ok && bs != "" && bs != UnsetValue {
-			blockCommentStart = []byte(bs)
-			bc, ok := def.Raw["block_comment"]
+		var blockCommentEnd []byte
 
-			if ok && bc != "" && bs != UnsetValue {
-				blockComment = []byte(bc)
-			}
+		if def.IndentStyle != "" && def.IndentStyle != UnsetValue {
+			bs, ok := def.Raw["block_comment_start"]
+			if ok && bs != "" && bs != UnsetValue {
+				blockCommentStart = []byte(bs)
+				bc, ok := def.Raw["block_comment"]
 
-			be, ok := def.Raw["block_comment_end"]
-			if !ok || be == "" || be == UnsetValue {
-				errs = append(errs, fmt.Errorf("block_comment_end was expected, none were found"))
-			}
+				if ok && bc != "" && bs != UnsetValue {
+					blockComment = []byte(bc)
+				}
 
-			blockCommentEnd = []byte(be)
-		}
-	}
+				be, ok := def.Raw["block_comment_end"]
+				if !ok || be == "" || be == UnsetValue {
+					errChan <- fmt.Errorf("block_comment_end was expected, none were found")
+				}
 
-	maxLength := 0
-	tabWidth := def.TabWidth
-
-	if mll, ok := def.Raw["max_line_length"]; ok && mll != "off" && mll != UnsetValue {
-		ml, err := strconv.Atoi(mll)
-		if err != nil || ml < 0 {
-			errs = append(errs, fmt.Errorf("max_line_length expected a non-negative number, got %q", mll))
-		}
-
-		maxLength = ml
-
-		if tabWidth <= 0 {
-			tabWidth = DefaultTabWidth
-		}
-	}
-
-	if len(errs) > 0 {
-		return errs
-	}
-
-	errs = ReadLines(r, func(index int, data []byte) error {
-		var err error
-
-		// The last line may not have the expected ending.
-		if lastLine != nil && def.EndOfLine != "" && def.EndOfLine != UnsetValue {
-			err = endOfLine(def.EndOfLine, lastLine)
-			// XXX not so nice hack
-			if ve, ok := err.(ValidationError); ok {
-				ve.Line = lastLine
-				ve.Index = lastIndex
-
-				lastLine = data
-				lastIndex = index
-
-				return ve
+				blockCommentEnd = []byte(be)
 			}
 		}
 
-		lastLine = data
-		lastIndex = index
+		maxLength := 0
+		tabWidth := def.TabWidth
 
-		if def.IndentStyle != "" && def.IndentStyle != UnsetValue && def.IndentSize != UnsetValue {
-			if insideBlockComment && blockCommentEnd != nil {
-				insideBlockComment = !isBlockCommentEnd(blockCommentEnd, data)
+		if mll, ok := def.Raw["max_line_length"]; ok && mll != "off" && mll != UnsetValue {
+			ml, err := strconv.Atoi(mll)
+			if err != nil || ml < 0 {
+				errChan <- fmt.Errorf("max_line_length expected a non-negative number, got %q", mll)
 			}
 
-			err = indentStyle(def.IndentStyle, indentSize, data)
-			if err != nil && insideBlockComment && blockComment != nil {
-				// The indentation may fail within a block comment.
+			maxLength = ml
+
+			if tabWidth <= 0 {
+				tabWidth = DefaultTabWidth
+			}
+		}
+
+		err := ReadLinesContext(ctx, r, func(ctx context.Context, index int, data []byte) error {
+			var err error
+
+			// The last line may not have the expected ending.
+			if lastLine != nil && def.EndOfLine != "" && def.EndOfLine != UnsetValue {
+				err = endOfLine(def.EndOfLine, lastLine)
+				// XXX not so nice hack
 				if ve, ok := err.(ValidationError); ok {
-					err = checkBlockComment(ve.Position, blockComment, data)
+					ve.Line = lastLine
+					ve.Index = lastIndex
+
+					lastLine = data
+					lastIndex = index
+
+					return ve
 				}
 			}
 
-			if err == nil && !insideBlockComment && blockCommentStart != nil {
-				insideBlockComment = isBlockCommentStart(blockCommentStart, data)
+			lastLine = data
+			lastIndex = index
+
+			if def.IndentStyle != "" && def.IndentStyle != UnsetValue && def.IndentSize != UnsetValue {
+				if insideBlockComment && blockCommentEnd != nil {
+					insideBlockComment = !isBlockCommentEnd(blockCommentEnd, data)
+				}
+
+				err = indentStyle(def.IndentStyle, indentSize, data)
+				if err != nil && insideBlockComment && blockComment != nil {
+					// The indentation may fail within a block comment.
+					if ve, ok := err.(ValidationError); ok {
+						err = checkBlockComment(ve.Position, blockComment, data)
+					}
+				}
+
+				if err == nil && !insideBlockComment && blockCommentStart != nil {
+					insideBlockComment = isBlockCommentStart(blockCommentStart, data)
+				}
+			}
+
+			if err == nil && def.TrimTrailingWhitespace != nil && *def.TrimTrailingWhitespace {
+				err = trimTrailingWhitespace(data)
+			}
+
+			if err == nil && maxLength > 0 {
+				// Remove any BOM from the first line.
+				d := data
+				if index == 0 && charset != "" {
+					for _, bom := range [][]byte{utf8Bom} {
+						if bytes.HasPrefix(data, bom) {
+							d = data[len(utf8Bom):]
+							break
+						}
+					}
+				}
+				err = MaxLineLength(maxLength, tabWidth, d)
+			}
+
+			// Enrich the error with the line number
+			if ve, ok := err.(ValidationError); ok {
+				ve.Line = data
+				ve.Index = index
+				errChan <- ve
+				return nil
+			}
+
+			return err
+		})
+
+		if err != nil {
+			select {
+			case errChan <- err:
+				// nominal case
+			case <-ctx.Done():
 			}
 		}
 
-		if err == nil && def.TrimTrailingWhitespace != nil && *def.TrimTrailingWhitespace {
-			err = trimTrailingWhitespace(data)
-		}
+		if lastLine != nil && def.InsertFinalNewline != nil {
+			var err error
 
-		if err == nil && maxLength > 0 {
-			// Remove any BOM from the first line.
-			d := data
-			if index == 0 && charset != "" {
-				for _, bom := range [][]byte{utf8Bom} {
-					if bytes.HasPrefix(data, bom) {
-						d = data[len(utf8Bom):]
-						break
+			var lastChar byte
+
+			if len(lastLine) > 0 {
+				lastChar = lastLine[len(lastLine)-1]
+			}
+
+			if lastChar != 0x0 && lastChar != cr && lastChar != lf {
+				if *def.InsertFinalNewline {
+					err = fmt.Errorf("missing the final newline")
+				}
+			} else {
+				if def.EndOfLine != "" {
+					err = endOfLine(def.EndOfLine, lastLine)
+				}
+
+				if err != nil {
+					if !*def.InsertFinalNewline {
+						err = fmt.Errorf("found an extraneous final newline")
+					} else {
+						err = nil
 					}
 				}
 			}
-			err = MaxLineLength(maxLength, tabWidth, d)
-		}
-
-		// Enrich the error with the line number
-		if ve, ok := err.(ValidationError); ok {
-			ve.Line = data
-			ve.Index = index
-			return ve
-		}
-
-		return err
-	})
-
-	if lastLine != nil && def.InsertFinalNewline != nil {
-		var err error
-
-		var lastChar byte
-
-		if len(lastLine) > 0 {
-			lastChar = lastLine[len(lastLine)-1]
-		}
-
-		if lastChar != 0x0 && lastChar != cr && lastChar != lf {
-			if *def.InsertFinalNewline {
-				err = fmt.Errorf("missing the final newline")
-			}
-		} else {
-			if def.EndOfLine != "" {
-				err = endOfLine(def.EndOfLine, lastLine)
-			}
 
 			if err != nil {
-				if !*def.InsertFinalNewline {
-					err = fmt.Errorf("found an extraneous final newline")
-				} else {
-					err = nil
+				if ve, ok := err.(ValidationError); ok {
+					ve.Line = lastLine
+					ve.Index = lastIndex
+					err = ve
+				}
+
+				select {
+				case errChan <- err:
+					// nominal case
+				case <-ctx.Done():
 				}
 			}
 		}
+	}()
 
-		if err != nil {
-			if ve, ok := err.(ValidationError); ok {
-				ve.Line = lastLine
-				ve.Index = lastIndex
-				errs = append(errs, ve)
-			} else {
-				errs = append(errs, err)
+	return errChan
+}
+
+// validate is where the validations rules are applied
+func validate(
+	r io.Reader,
+	charset string,
+	log logr.Logger,
+	def *editorconfig.Definition,
+) []error {
+	errs := make([]error, 0)
+
+	errChan := validateContext(context.Background(), r, charset, log, def)
+
+outer:
+	for {
+		select {
+		case err, ok := <-errChan:
+			if !ok {
+				break outer
 			}
+
+			errs = append(errs, err)
 		}
 	}
 
@@ -232,24 +273,24 @@ func overrideUsingPrefix(def *editorconfig.Definition, prefix string) error {
 
 // LintContext does lint but with a context
 func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan error {
-	errsChan := make(chan error, 10) // could be error quantity
+	errChan := make(chan error, 10) // could be error quantity
 
 	log.V(1).Info("lint", "filename", filename)
 
 	go func() {
-		defer close(errsChan)
+		defer close(errChan)
 
 		// XXX editorconfig should be able to treat a flux of
 		// filenames with caching capabilities.
 		def, err := editorconfig.GetDefinitionForFilename(filename)
 		if err != nil {
-			errsChan <- fmt.Errorf("cannot open file %s. %w", filename, err)
+			errChan <- fmt.Errorf("cannot open file %s. %w", filename, err)
 			return
 		}
 
 		fp, err := os.Open(filename)
 		if err != nil {
-			errsChan <- fmt.Errorf("cannot open %s. %w", filename, err)
+			errChan <- fmt.Errorf("cannot open %s. %w", filename, err)
 			return
 		}
 
@@ -257,7 +298,7 @@ func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan e
 
 		err = overrideUsingPrefix(def, "eclint_")
 		if err != nil {
-			errsChan <- err
+			errChan <- err
 			return
 		}
 
@@ -265,7 +306,7 @@ func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan e
 
 		ok, err := probeReadable(fp, r)
 		if err != nil {
-			errsChan <- fmt.Errorf("cannot read %s. %w", filename, err)
+			errChan <- fmt.Errorf("cannot read %s. %w", filename, err)
 			return
 		}
 
@@ -276,7 +317,7 @@ func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan e
 
 		charset, isBinary, err := ProbeCharsetOrBinary(r, def.Charset, log)
 		if err != nil {
-			errsChan <- err
+			errChan <- err
 			return
 		}
 
@@ -288,88 +329,40 @@ func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan e
 		log.V(2).Info("charset probed", "filename", filename, "charset", charset)
 
 		// FIXME: validateContext(ctx, ...)
-		errs := validate(r, charset, log, def)
+		//errs := validate(r, charset, log, def)
+		eChan := validateContext(ctx, r, charset, log, def)
 
-		// Enrich the errors with the filename
-		for _, err := range errs {
-			if ve, ok := err.(ValidationError); ok {
-				ve.Filename = filename
-				err = ve
-			}
-
-			if err != nil {
-				// it's probably a bad idea to thave the channel used for
-				// the usual error as well.
-				select {
-				case <-ctx.Done():
-					errsChan <- ctx.Err()
-				case errsChan <- err:
-					// everything is fine
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case err, ok := <-eChan:
+				if !ok {
+					return
 				}
+				errChan <- err
 			}
 		}
-
 	}()
 
-	return errsChan
+	return errChan
 }
 
 // Lint does the hard work of validating the given file.
 func Lint(filename string, log logr.Logger) []error {
-	// XXX editorconfig should be able to treat a flux of
-	// filenames with caching capabilities.
-	def, err := editorconfig.GetDefinitionForFilename(filename)
-	if err != nil {
-		return []error{fmt.Errorf("cannot open file %s. %w", filename, err)}
-	}
+	errs := make([]error, 0)
 
-	log.V(1).Info("lint", "filename", filename)
+	errChan := LintContext(context.Background(), filename, log)
 
-	fp, err := os.Open(filename)
-	if err != nil {
-		return []error{fmt.Errorf("cannot open %s. %w", filename, err)}
-	}
+outer:
+	for {
+		select {
+		case err, ok := <-errChan:
+			if !ok {
+				break outer
+			}
 
-	defer fp.Close()
-
-	err = overrideUsingPrefix(def, "eclint_")
-	if err != nil {
-		return []error{err}
-	}
-
-	r := bufio.NewReader(fp)
-
-	ok, err := probeReadable(fp, r)
-	if err != nil {
-		return []error{fmt.Errorf("cannot read %s. %w", filename, err)}
-	}
-
-	if !ok {
-		log.V(2).Info("skipped unreadable or empty file", "filename", filename)
-		return nil
-	}
-
-	charset, isBinary, err := ProbeCharsetOrBinary(r, def.Charset, log)
-	if err != nil {
-		return []error{err}
-	}
-
-	if isBinary {
-		log.V(2).Info("binary file detected and skipped", "filename", filename)
-		return nil
-	}
-
-	log.V(2).Info("charset probed", "filename", filename, "charset", charset)
-
-	errs := validate(r, charset, log, def)
-
-	// Enrich the errors with the filename
-	for i, err := range errs {
-		if ve, ok := err.(ValidationError); ok {
-			ve.Filename = filename
-			errs[i] = ve
-		} else if err != nil {
-			errs[i] = err
+			errs = append(errs, err)
 		}
 	}
 

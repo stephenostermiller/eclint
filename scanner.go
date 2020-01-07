@@ -2,13 +2,14 @@ package eclint
 
 import (
 	"bufio"
+	"context"
 	"io"
 )
 
-// LineFunc is the callback for a line.
+// LineContextFunc is the callback for a line with a context.
 //
 // It returns the line number starting from zero.
-type LineFunc func(int, []byte) error
+type LineContextFunc func(context.Context, int, []byte) error
 
 // SplitLines works like bufio.ScanLines while keeping the line endings.
 func SplitLines(data []byte, atEOF bool) (int, []byte, error) {
@@ -40,29 +41,34 @@ func SplitLines(data []byte, atEOF bool) (int, []byte, error) {
 	return 0, nil, io.EOF
 }
 
-// ReadLines consumes the reader and emit each line via the LineFunc
+// ReadLinesContext consumes the reader and emit each line via the LineFunc
 //
 // Line numbering starts at 0. Scanner is pretty smart an will reuse
 // its memory structure. This is somehing we explicitly avoid by copying
 // the content to a new slice.
-func ReadLines(r io.Reader, fn LineFunc) []error {
-	errs := make([]error, 0)
+func ReadLinesContext(ctx context.Context, r io.Reader, fn LineContextFunc) error {
 	sc := bufio.NewScanner(r)
 	sc.Split(SplitLines)
 
 	i := 0
 
 	for sc.Scan() {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+
+		// We must copy the line otherwise, it gets
+		// reused pretty quickly.
 		l := sc.Bytes()
 		line := make([]byte, len(l))
 
 		copy(line, l)
 
-		if err := fn(i, line); err != nil {
-			errs = append(errs, err)
+		err := fn(ctx, i, line)
+		if err != nil {
+			return err
 		}
-		i++
 	}
 
-	return errs
+	return nil
 }
