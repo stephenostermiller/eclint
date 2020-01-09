@@ -49,10 +49,14 @@ outer:
 
 			counter++
 
-			if ok := printSkipping(opt, counter); ok {
+			if ok := !opt.Summary && printSkipping(opt, counter); ok {
 				break outer
 			}
 		}
+	}
+
+	if counter > 0 && opt.Summary {
+		fmt.Fprintf(stdout, "%s: %d\n", au.Magenta(filename), counter)
 	}
 
 	return counter, nil

@@ -42,7 +42,7 @@ $ eclint -exclude "testdata/**/*"
 - [Docker images](https://hub.docker.com/r/greut/eclint)
 - colored output _à la_ ripgrep (use `-no_colors` to disable, or `-force_colors` to skip detection)
 - `-summary` mode showing only the number of errors per file
-- only the X first errors are shown (use `-show_all_errors` to disable)
+- only the 100 first errors are shown (use `-show_all_errors` to disable)
 - binary file detection (however quite basic)
 
 ## Missing features
@@ -62,7 +62,7 @@ The contenders are the following.
 - [editorconfig-checker](https://github.com/editorconfig-checker/editorconfig-checker), also in Go.
 - [eclint](https://github.com/jedmao/eclint), in Node.
 
-The methodology is to run the linter against some big repositories `time $(eclint >/dev/null)`.
+The methodology is to run the linter against some big repositories `time $(eclint -show_all_errors >/dev/null)`.
 
 | Repository | `editorconfig-checker` | `jedmao/eclint` | `greut/eclint` |
 |------------|------------------------|-----------------|----------|

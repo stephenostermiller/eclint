@@ -100,6 +100,9 @@ func main() { //nolint:funlen
 
 	if opt.Summary {
 		opt.ShowAllErrors = true
+	}
+
+	if opt.ShowAllErrors {
 		opt.ShowFileErrorQuantity = 0
 		opt.ShowErrorQuantity = 0
 	}
