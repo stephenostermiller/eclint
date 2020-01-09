@@ -10,9 +10,6 @@ import (
 	"github.com/go-logr/logr"
 )
 
-// pageSize represents the buffer size of the file channels
-const pageSize = 10
-
 // ListFilesContext lists the files in an asynchronous fashion
 //
 // When its empty, it relies on `git ls-files` first, which
@@ -48,8 +45,8 @@ func ListFiles(log logr.Logger, args ...string) ([]string, error) {
 //
 // Future work: use godirwalk
 func WalkContext(ctx context.Context, paths ...string) (<-chan string, <-chan error) {
-	filesChan := make(chan string, pageSize)
-	errChan := make(chan error, 1)
+	filesChan := make(chan string)
+	errChan := make(chan error)
 
 	go func() {
 		defer close(filesChan)
@@ -97,8 +94,8 @@ func Walk(log logr.Logger, paths ...string) ([]string, error) {
 //
 // Future work: use go-cmd for async call
 func GitLsFilesContext(ctx context.Context, path string) (<-chan string, <-chan error) {
-	filesChan := make(chan string, pageSize)
-	errChan := make(chan error, 1)
+	filesChan := make(chan string)
+	errChan := make(chan error)
 
 	go func() {
 		defer close(filesChan)

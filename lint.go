@@ -55,6 +55,8 @@ func validateContext( //nolint:funlen,gocyclo
 
 		var blockCommentEnd []byte
 
+		var err error
+
 		if def.IndentStyle != "" && def.IndentStyle != UnsetValue {
 			bs, ok := def.Raw["block_comment_start"]
 			if ok && bs != "" && bs != UnsetValue {
@@ -67,7 +69,7 @@ func validateContext( //nolint:funlen,gocyclo
 
 				be, ok := def.Raw["block_comment_end"]
 				if !ok || be == "" || be == UnsetValue {
-					errChan <- fmt.Errorf("block_comment_end was expected, none were found")
+					err = fmt.Errorf("block_comment_end was expected, none were found")
 				}
 
 				blockCommentEnd = []byte(be)
@@ -78,9 +80,9 @@ func validateContext( //nolint:funlen,gocyclo
 		tabWidth := def.TabWidth
 
 		if mll, ok := def.Raw["max_line_length"]; ok && mll != "off" && mll != UnsetValue {
-			ml, err := strconv.Atoi(mll)
-			if err != nil || ml < 0 {
-				errChan <- fmt.Errorf("max_line_length expected a non-negative number, got %q", mll)
+			ml, er := strconv.Atoi(mll)
+			if er != nil || ml < 0 {
+				err = fmt.Errorf("max_line_length expected a non-negative number, got %q", mll)
 			}
 
 			maxLength = ml
@@ -90,7 +92,17 @@ func validateContext( //nolint:funlen,gocyclo
 			}
 		}
 
-		err := ReadLinesContext(ctx, r, func(ctx context.Context, index int, data []byte) error {
+		if err != nil {
+			select {
+			case errChan <- err:
+				// nominal case
+			case <-ctx.Done():
+				log.V(2).Info("context is gone")
+				return
+			}
+		}
+
+		err = ReadLinesContext(ctx, r, func(ctx context.Context, index int, data []byte) error {
 			var err error
 
 			// The last line may not have the expected ending.
@@ -104,7 +116,13 @@ func validateContext( //nolint:funlen,gocyclo
 					lastLine = data
 					lastIndex = index
 
-					return ve
+					select {
+					case errChan <- ve:
+						// nominal case
+					case <-ctx.Done():
+						log.V(2).Info("context is gone", "index", lastIndex, "err", ctx.Err())
+						return ctx.Err()
+					}
 				}
 			}
 
@@ -151,7 +169,16 @@ func validateContext( //nolint:funlen,gocyclo
 			if ve, ok := err.(ValidationError); ok {
 				ve.Line = data
 				ve.Index = index
-				errChan <- ve
+
+				select {
+				case errChan <- ve:
+					// nominal case
+				case <-ctx.Done():
+					log.V(2).Info("context is gone", "index", index, "err", ctx.Err())
+					lastLine = nil
+					return ctx.Err()
+				}
+
 				return nil
 			}
 
@@ -163,6 +190,8 @@ func validateContext( //nolint:funlen,gocyclo
 			case errChan <- err:
 				// nominal case
 			case <-ctx.Done():
+				log.V(2).Info("context is gone", "err", ctx.Err())
+				return
 			}
 		}
 
@@ -204,6 +233,7 @@ func validateContext( //nolint:funlen,gocyclo
 				case errChan <- err:
 					// nominal case
 				case <-ctx.Done():
+					log.V(2).Info("context is gone", "index", lastIndex)
 				}
 			}
 		}
@@ -223,16 +253,8 @@ func validate(
 
 	errChan := validateContext(context.Background(), r, charset, log, def)
 
-outer:
-	for {
-		select {
-		case err, ok := <-errChan:
-			if !ok {
-				break outer
-			}
-
-			errs = append(errs, err)
-		}
+	for err := range errChan {
+		errs = append(errs, err)
 	}
 
 	return errs
@@ -272,8 +294,8 @@ func overrideUsingPrefix(def *editorconfig.Definition, prefix string) error {
 }
 
 // LintContext does lint but with a context
-func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan error {
-	errChan := make(chan error, 10) // could be error quantity
+func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan error { // nolint:funlen
+	errChan := make(chan error)
 
 	log.V(1).Info("lint", "filename", filename)
 
@@ -284,7 +306,7 @@ func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan e
 		// filenames with caching capabilities.
 		def, err := editorconfig.GetDefinitionForFilename(filename)
 		if err != nil {
-			errChan <- fmt.Errorf("cannot open file %s. %w", filename, err)
+			errChan <- fmt.Errorf("cannot get definition for filename %s. %w", filename, err)
 			return
 		}
 
@@ -328,8 +350,6 @@ func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan e
 
 		log.V(2).Info("charset probed", "filename", filename, "charset", charset)
 
-		// FIXME: validateContext(ctx, ...)
-		//errs := validate(r, charset, log, def)
 		eChan := validateContext(ctx, r, charset, log, def)
 
 		for {
@@ -354,16 +374,8 @@ func Lint(filename string, log logr.Logger) []error {
 
 	errChan := LintContext(context.Background(), filename, log)
 
-outer:
-	for {
-		select {
-		case err, ok := <-errChan:
-			if !ok {
-				break outer
-			}
-
-			errs = append(errs, err)
-		}
+	for err := range errChan {
+		errs = append(errs, err)
 	}
 
 	return errs

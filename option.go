@@ -10,12 +10,13 @@ import (
 //
 // When ShowErrorQuantity is 0, it will show all the errors. Use ShowAllErrors false to disable this.
 type Option struct {
-	IsTerminal        bool
-	NoColors          bool
-	ShowAllErrors     bool
-	Summary           bool
-	ShowErrorQuantity int
-	Exclude           string
-	Log               logr.Logger
-	Stdout            io.Writer
+	IsTerminal            bool
+	NoColors              bool
+	ShowAllErrors         bool
+	Summary               bool
+	ShowFileErrorQuantity int
+	ShowErrorQuantity     int
+	Exclude               string
+	Log                   logr.Logger
+	Stdout                io.Writer
 }

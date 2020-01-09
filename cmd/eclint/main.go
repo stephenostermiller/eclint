@@ -29,10 +29,11 @@ func main() { //nolint:funlen
 	memprofile := ""
 	log := klogr.New()
 	opt := eclint.Option{
-		Stdout:            os.Stdout,
-		ShowErrorQuantity: 10,
-		IsTerminal:        terminal.IsTerminal(int(syscall.Stdout)), //nolint: unconvert
-		Log:               log,
+		Stdout:                os.Stdout,
+		ShowFileErrorQuantity: 10,
+		ShowErrorQuantity:     100,
+		IsTerminal:            terminal.IsTerminal(int(syscall.Stdout)), //nolint: unconvert
+		Log:                   log,
 	}
 
 	if runtime.GOOS == "windows" {
@@ -49,7 +50,17 @@ func main() { //nolint:funlen
 		&opt.ShowAllErrors,
 		"show_all_errors",
 		false,
-		fmt.Sprintf("display all errors for each file (otherwise %d are kept)", opt.ShowErrorQuantity),
+		fmt.Sprintf(
+			"display all errors for each file (otherwise %d per file, and %d total are kept)",
+			opt.ShowFileErrorQuantity,
+			opt.ShowErrorQuantity,
+		),
+	)
+	flag.IntVar(
+		&opt.ShowFileErrorQuantity,
+		"show_file_error_quantity",
+		opt.ShowFileErrorQuantity,
+		"display only the first n errors of each file (0 means all)",
 	)
 	flag.IntVar(
 		&opt.ShowErrorQuantity,
@@ -89,22 +100,25 @@ func main() { //nolint:funlen
 
 	if opt.Summary {
 		opt.ShowAllErrors = true
+		opt.ShowFileErrorQuantity = 0
 		opt.ShowErrorQuantity = 0
 	}
 
 	args := flag.Args()
 
-	filesChan, errChan := eclint.ListFilesContext(context.TODO(), log, args...)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	filesChan, errChan := eclint.ListFilesContext(ctx, log, args...)
 
 	c := 0
-
-outter:
+outer:
 	for {
 	inner:
 		select {
 		case filename, ok := <-filesChan:
 			if !ok {
-				break outter
+				break outer
 			}
 
 			// Skip excluded files
@@ -114,7 +128,7 @@ outter:
 					log.Error(err, "exclude pattern failure", "exclude", opt.Exclude)
 					c++
 
-					break outter
+					break outer
 				}
 
 				if ok {
@@ -125,13 +139,19 @@ outter:
 
 			log.V(2).Info("index", "filename", filename)
 
-			errChan := eclint.LintContext(context.TODO(), filename, opt.Log)
-			total, err := eclint.PrintErrorsContext(context.TODO(), opt, filename, errChan)
+			cx, cancel := context.WithCancel(ctx)
+
+			errChan := eclint.LintContext(cx, filename, opt.Log)
+			total, err := eclint.PrintErrorsContext(ctx, cancel, opt, filename, errChan)
 			if err != nil {
 				log.Error(err, "print errors failure", "filename", filename)
 			}
 
 			c += total
+			if opt.ShowErrorQuantity > 0 && c >= opt.ShowErrorQuantity {
+				opt.Log.V(1).Info("maximum error quantity has been reached, stopping")
+				break outer
+			}
 
 		case err, ok := <-errChan:
 			if ok {
@@ -139,9 +159,11 @@ outter:
 				log.Error(err, "error while handling the arguments")
 				flag.Usage()
 
-				break outter
+				break outer
 			}
 			errChan = nil
+		case <-ctx.Done():
+			break outer
 		}
 	}
 

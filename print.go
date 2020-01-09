@@ -10,38 +10,47 @@ import (
 )
 
 // PrintErrorsContext is the rich output of the program.
-func PrintErrorsContext(ctx context.Context, opt Option, filename string, errsChan <-chan error) (int, error) {
+//
+// By calling the CancelFunc, it asks the upstream goroutine to stop producing
+// errors in the channel as this ones won't be read.
+func PrintErrorsContext(
+	ctx context.Context,
+	cancel context.CancelFunc,
+	opt Option,
+	filename string,
+	errsChan <-chan error,
+) (int, error) {
+	defer cancel()
 
 	counter := 0
 
-	//log := opt.Log
 	stdout := opt.Stdout
 
 	au := aurora.NewAurora(opt.IsTerminal && !opt.NoColors)
 
-outter:
+outer:
 	for {
 		select {
 		case <-ctx.Done():
 			return counter, ctx.Err()
 		case err, ok := <-errsChan:
-			if ok {
-				if counter == 0 && !opt.Summary {
-					fmt.Fprintf(stdout, "%s:\n", au.Magenta(filename))
-				}
+			if !ok {
+				break outer
+			}
 
-				e := PrintError(opt, au, filename, err)
-				if e != nil {
-					return counter, e
-				}
+			if counter == 0 && !opt.Summary {
+				fmt.Fprintf(stdout, "%s:\n", au.Magenta(filename))
+			}
 
-				counter++
+			e := PrintError(opt, au, filename, err)
+			if e != nil {
+				return counter, e
+			}
 
-				if ok := printSkipping(opt, counter); ok {
-					break
-				}
-			} else {
-				break outter
+			counter++
+
+			if ok := printSkipping(opt, counter); ok {
+				break outer
 			}
 		}
 	}
@@ -49,9 +58,9 @@ outter:
 	return counter, nil
 }
 
-// printSkipping
+// printSkipping checks if no more linting should be done.
 func printSkipping(opt Option, counter int) bool {
-	if opt.ShowErrorQuantity > 0 && counter >= opt.ShowErrorQuantity {
+	if opt.ShowFileErrorQuantity > 0 && counter >= opt.ShowFileErrorQuantity {
 		fmt.Fprintln(
 			opt.Stdout,
 			fmt.Sprintf(" ... some errors were skipped."),
@@ -63,9 +72,8 @@ func printSkipping(opt Option, counter int) bool {
 	return false
 }
 
-// PrintError prints one error
+// PrintError prints one error.
 func PrintError(opt Option, au aurora.Aurora, filename string, err error) error {
-
 	log := opt.Log
 	stdout := opt.Stdout
 
