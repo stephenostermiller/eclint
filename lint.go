@@ -69,7 +69,9 @@ func validateContext( //nolint:funlen,gocyclo
 
 				be, ok := def.Raw["block_comment_end"]
 				if !ok || be == "" || be == UnsetValue {
-					err = fmt.Errorf("block_comment_end was expected, none were found")
+					err = ValidationError{
+						Message: ".editorconfig: block_comment_end was expected, none were found",
+					}
 				}
 
 				blockCommentEnd = []byte(be)
@@ -82,7 +84,9 @@ func validateContext( //nolint:funlen,gocyclo
 		if mll, ok := def.Raw["max_line_length"]; ok && mll != "off" && mll != UnsetValue {
 			ml, er := strconv.Atoi(mll)
 			if er != nil || ml < 0 {
-				err = fmt.Errorf("max_line_length expected a non-negative number, got %q", mll)
+				err = ValidationError{
+					Message: fmt.Sprintf(".editorconfig: max_line_length expected a non-negative number, got %q", mll),
+				}
 			}
 
 			maxLength = ml
