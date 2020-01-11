@@ -48,6 +48,7 @@ func TestPrintError(t *testing.T) {
 			opt := eclint.Option{
 				Log:    l,
 				Stdout: buf,
+				Stderr: buf,
 			}
 			err := eclint.PrintError(opt, au, tc.Name, tc.Error)
 			if err != nil {

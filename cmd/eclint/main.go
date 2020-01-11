@@ -22,6 +22,11 @@ var (
 	version = "dev"
 )
 
+type fileResult struct {
+	Filename string
+	ErrChan  <-chan error
+}
+
 func main() { //nolint:funlen
 	flagVersion := false
 	forceColors := false
@@ -30,6 +35,7 @@ func main() { //nolint:funlen
 	log := klogr.New()
 	opt := eclint.Option{
 		Stdout:                os.Stdout,
+		Stderr:                os.Stderr,
 		ShowFileErrorQuantity: 10,
 		ShowErrorQuantity:     100,
 		IsTerminal:            terminal.IsTerminal(int(syscall.Stdout)), //nolint: unconvert
@@ -38,6 +44,7 @@ func main() { //nolint:funlen
 
 	if runtime.GOOS == "windows" {
 		opt.Stdout = colorable.NewColorableStdout()
+		opt.Stderr = colorable.NewColorableStderr()
 	}
 
 	// Flags
@@ -107,6 +114,16 @@ func main() { //nolint:funlen
 		opt.ShowErrorQuantity = 0
 	}
 
+	if opt.Exclude != "" {
+		_, err := editorconfig.FnmatchCase(opt.Exclude, "dummy")
+		if err != nil {
+			log.Error(err, "error while handling the arguments")
+			flag.Usage()
+
+			return
+		}
+	}
+
 	args := flag.Args()
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -114,40 +131,23 @@ func main() { //nolint:funlen
 
 	filesChan, errChan := eclint.ListFilesContext(ctx, log, args...)
 
+	filesErrorsChan := lint(ctx, opt, filesChan, errChan)
+
 	c := 0
+
 outer:
 	for {
-	inner:
 		select {
-		case filename, ok := <-filesChan:
+		case result, ok := <-filesErrorsChan:
 			if !ok {
 				break outer
 			}
 
-			// Skip excluded files
-			if opt.Exclude != "" {
-				ok, err := editorconfig.FnmatchCase(opt.Exclude, filename)
-				if err != nil {
-					log.Error(err, "exclude pattern failure", "exclude", opt.Exclude)
-					c++
+			cx, cancel := context.WithCancel(context.TODO())
 
-					break outer
-				}
-
-				if ok {
-					log.V(2).Info("exclude", "filename", filename)
-					break inner
-				}
-			}
-
-			log.V(2).Info("index", "filename", filename)
-
-			cx, cancel := context.WithCancel(ctx)
-
-			errChan := eclint.LintContext(cx, filename, opt.Log)
-			total, err := eclint.PrintErrorsContext(ctx, cancel, opt, filename, errChan)
+			total, err := eclint.PrintErrorsContext(cx, cancel, opt, result.Filename, result.ErrChan)
 			if err != nil {
-				log.Error(err, "print errors failure", "filename", filename)
+				log.Error(err, "print errors failure", "filename", result.Filename)
 			}
 
 			c += total
@@ -155,17 +155,8 @@ outer:
 				opt.Log.V(1).Info("maximum error quantity has been reached, stopping")
 				break outer
 			}
-
-		case err, ok := <-errChan:
-			if ok {
-				c++
-				log.Error(err, "error while handling the arguments")
-				flag.Usage()
-
-				break outer
-			}
-			errChan = nil
 		case <-ctx.Done():
+			opt.Log.Error(ctx.Err(), "context is gone")
 			break outer
 		}
 	}
@@ -192,4 +183,63 @@ outer:
 		opt.Log.V(1).Info("Some errors were found.", "count", c)
 		os.Exit(1)
 	}
+}
+
+func lint(ctx context.Context, opt eclint.Option, filesChan <-chan string, errChan <-chan error) <-chan *fileResult {
+	filesErrorsChan := make(chan *fileResult, runtime.GOMAXPROCS(0))
+	log := opt.Log
+
+	go func() {
+		defer close(filesErrorsChan)
+
+	outer:
+		for {
+		inner:
+			select {
+			case filename, ok := <-filesChan:
+				if !ok {
+					break outer
+				}
+
+				// Skip excluded files
+				if opt.Exclude != "" {
+					ok, err := editorconfig.FnmatchCase(opt.Exclude, filename)
+					if err != nil {
+						log.Error(err, "exclude pattern failure", "exclude", opt.Exclude)
+
+						break outer
+					}
+
+					if ok {
+						log.V(2).Info("exclude", "filename", filename)
+						break inner
+					}
+				}
+
+				log.V(2).Info("index", "filename", filename)
+
+				fr := &fileResult{
+					Filename: filename,
+					ErrChan:  eclint.LintContext(ctx, filename, opt.Log),
+				}
+
+				select {
+				case filesErrorsChan <- fr:
+					// nominal
+				case <-ctx.Done():
+				}
+
+			case err, ok := <-errChan:
+				if !ok {
+					break outer
+				}
+
+				log.Error(err, "file channel error")
+			case <-ctx.Done():
+				break outer
+			}
+		}
+	}()
+
+	return filesErrorsChan
 }

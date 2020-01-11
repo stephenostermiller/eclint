@@ -28,6 +28,15 @@ const (
 	Utf8 = "utf-8"
 )
 
+// extraDefinition contains the fields that aren't native to EditorConfig.
+type extraDefinition struct {
+	BlockCommentStart []byte
+	BlockComment      []byte
+	BlockCommentEnd   []byte
+	MaxLength         int
+	TabWidth          int
+}
+
 // validateContext is where the validations rules are applied
 func validateContext( //nolint:funlen,gocyclo
 	ctx context.Context,
@@ -35,6 +44,7 @@ func validateContext( //nolint:funlen,gocyclo
 	charset string,
 	log logr.Logger,
 	def *editorconfig.Definition,
+	extraDef *extraDefinition,
 ) <-chan error {
 	errChan := make(chan error)
 
@@ -49,52 +59,7 @@ func validateContext( //nolint:funlen,gocyclo
 
 		var insideBlockComment bool
 
-		var blockCommentStart []byte
-
-		var blockComment []byte
-
-		var blockCommentEnd []byte
-
 		var err error
-
-		if def.IndentStyle != "" && def.IndentStyle != UnsetValue {
-			bs, ok := def.Raw["block_comment_start"]
-			if ok && bs != "" && bs != UnsetValue {
-				blockCommentStart = []byte(bs)
-				bc, ok := def.Raw["block_comment"]
-
-				if ok && bc != "" && bs != UnsetValue {
-					blockComment = []byte(bc)
-				}
-
-				be, ok := def.Raw["block_comment_end"]
-				if !ok || be == "" || be == UnsetValue {
-					err = ValidationError{
-						Message: ".editorconfig: block_comment_end was expected, none were found",
-					}
-				}
-
-				blockCommentEnd = []byte(be)
-			}
-		}
-
-		maxLength := 0
-		tabWidth := def.TabWidth
-
-		if mll, ok := def.Raw["max_line_length"]; ok && mll != "off" && mll != UnsetValue {
-			ml, er := strconv.Atoi(mll)
-			if er != nil || ml < 0 {
-				err = ValidationError{
-					Message: fmt.Sprintf(".editorconfig: max_line_length expected a non-negative number, got %q", mll),
-				}
-			}
-
-			maxLength = ml
-
-			if tabWidth <= 0 {
-				tabWidth = DefaultTabWidth
-			}
-		}
 
 		if err != nil {
 			select {
@@ -134,20 +99,20 @@ func validateContext( //nolint:funlen,gocyclo
 			lastIndex = index
 
 			if def.IndentStyle != "" && def.IndentStyle != UnsetValue && def.IndentSize != UnsetValue {
-				if insideBlockComment && blockCommentEnd != nil {
-					insideBlockComment = !isBlockCommentEnd(blockCommentEnd, data)
+				if insideBlockComment && extraDef.BlockCommentEnd != nil {
+					insideBlockComment = !isBlockCommentEnd(extraDef.BlockCommentEnd, data)
 				}
 
 				err = indentStyle(def.IndentStyle, indentSize, data)
-				if err != nil && insideBlockComment && blockComment != nil {
+				if err != nil && insideBlockComment && extraDef.BlockComment != nil {
 					// The indentation may fail within a block comment.
 					if ve, ok := err.(ValidationError); ok {
-						err = checkBlockComment(ve.Position, blockComment, data)
+						err = checkBlockComment(ve.Position, extraDef.BlockComment, data)
 					}
 				}
 
-				if err == nil && !insideBlockComment && blockCommentStart != nil {
-					insideBlockComment = isBlockCommentStart(blockCommentStart, data)
+				if err == nil && !insideBlockComment && extraDef.BlockCommentStart != nil {
+					insideBlockComment = isBlockCommentStart(extraDef.BlockCommentStart, data)
 				}
 			}
 
@@ -155,7 +120,7 @@ func validateContext( //nolint:funlen,gocyclo
 				err = trimTrailingWhitespace(data)
 			}
 
-			if err == nil && maxLength > 0 {
+			if err == nil && extraDef.MaxLength > 0 {
 				// Remove any BOM from the first line.
 				d := data
 				if index == 0 && charset != "" {
@@ -166,7 +131,7 @@ func validateContext( //nolint:funlen,gocyclo
 						}
 					}
 				}
-				err = MaxLineLength(maxLength, tabWidth, d)
+				err = MaxLineLength(extraDef.MaxLength, extraDef.TabWidth, d)
 			}
 
 			// Enrich the error with the line number
@@ -252,10 +217,11 @@ func validate(
 	charset string,
 	log logr.Logger,
 	def *editorconfig.Definition,
+	extraDef *extraDefinition,
 ) []error {
 	errs := make([]error, 0)
 
-	errChan := validateContext(context.Background(), r, charset, log, def)
+	errChan := validateContext(context.Background(), r, charset, log, def, extraDef)
 
 	for err := range errChan {
 		errs = append(errs, err)
@@ -298,7 +264,7 @@ func overrideUsingPrefix(def *editorconfig.Definition, prefix string) error {
 }
 
 // LintContext does lint but with a context
-func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan error { // nolint:funlen
+func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan error { // nolint:funlen,gocyclo
 	errChan := make(chan error)
 
 	log.V(1).Info("lint", "filename", filename)
@@ -312,6 +278,44 @@ func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan e
 		if err != nil {
 			errChan <- fmt.Errorf("cannot get definition for filename %s. %w", filename, err)
 			return
+		}
+
+		extraDef := &extraDefinition{
+			TabWidth: def.TabWidth,
+		}
+
+		if def.IndentStyle != "" && def.IndentStyle != UnsetValue {
+			bs, ok := def.Raw["block_comment_start"]
+			if ok && bs != "" && bs != UnsetValue {
+				extraDef.BlockCommentStart = []byte(bs)
+				bc, ok := def.Raw["block_comment"]
+
+				if ok && bc != "" && bs != UnsetValue {
+					extraDef.BlockComment = []byte(bc)
+				}
+
+				be, ok := def.Raw["block_comment_end"]
+				if !ok || be == "" || be == UnsetValue {
+					errChan <- fmt.Errorf(".editorconfig: block_comment_end was expected, none were found")
+					return
+				}
+
+				extraDef.BlockCommentEnd = []byte(be)
+			}
+		}
+
+		if mll, ok := def.Raw["max_line_length"]; ok && mll != "off" && mll != UnsetValue {
+			ml, er := strconv.Atoi(mll)
+			if er != nil || ml < 0 {
+				errChan <- fmt.Errorf(".editorconfig: max_line_length expected a non-negative number, got %q", mll)
+				return
+			}
+
+			extraDef.MaxLength = ml
+
+			if extraDef.TabWidth <= 0 {
+				extraDef.TabWidth = DefaultTabWidth
+			}
 		}
 
 		fp, err := os.Open(filename)
@@ -354,7 +358,7 @@ func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan e
 
 		log.V(2).Info("charset probed", "filename", filename, "charset", charset)
 
-		eChan := validateContext(ctx, r, charset, log, def)
+		eChan := validateContext(ctx, r, charset, log, def, extraDef)
 
 		for {
 			select {

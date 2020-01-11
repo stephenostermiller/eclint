@@ -19,4 +19,5 @@ type Option struct {
 	Exclude               string
 	Log                   logr.Logger
 	Stdout                io.Writer
+	Stderr                io.Writer
 }

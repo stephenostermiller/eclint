@@ -80,6 +80,7 @@ func printSkipping(opt Option, counter int) bool {
 func PrintError(opt Option, au aurora.Aurora, filename string, err error) error {
 	log := opt.Log
 	stdout := opt.Stdout
+	stderr := opt.Stderr
 
 	if ve, ok := err.(ValidationError); ok {
 		log.V(4).Info("lint error", "error", ve)
@@ -99,7 +100,7 @@ func PrintError(opt Option, au aurora.Aurora, filename string, err error) error 
 		}
 	} else {
 		log.V(2).Info("lint error", "filename", filename, "error", err.Error())
-		fmt.Fprintln(stdout, err)
+		fmt.Fprintf(stderr, "%s %s: %s\n", au.Red("[ERROR]"), au.Magenta(filename), err)
 	}
 
 	return nil
