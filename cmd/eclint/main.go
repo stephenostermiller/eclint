@@ -216,11 +216,10 @@ func lint(ctx context.Context, opt eclint.Option, filesChan <-chan string, errCh
 					}
 				}
 
-				log.V(2).Info("index", "filename", filename)
-
+				l := log.WithName("lint").WithValues("filename", filename)
 				fr := &fileResult{
 					Filename: filename,
-					ErrChan:  eclint.LintContext(ctx, filename, opt.Log),
+					ErrChan:  eclint.LintContext(ctx, filename, l),
 				}
 
 				select {

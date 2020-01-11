@@ -66,7 +66,7 @@ func validateContext( //nolint:funlen,gocyclo
 			case errChan <- err:
 				// nominal case
 			case <-ctx.Done():
-				log.V(2).Info("context is gone")
+				log.V(2).Info(ctx.Err().Error())
 				return
 			}
 		}
@@ -89,7 +89,7 @@ func validateContext( //nolint:funlen,gocyclo
 					case errChan <- ve:
 						// nominal case
 					case <-ctx.Done():
-						log.V(2).Info("context is gone", "index", lastIndex, "err", ctx.Err())
+						log.V(2).Info(ctx.Err().Error(), "index", lastIndex, "err", ctx.Err())
 						return ctx.Err()
 					}
 				}
@@ -143,7 +143,7 @@ func validateContext( //nolint:funlen,gocyclo
 				case errChan <- ve:
 					// nominal case
 				case <-ctx.Done():
-					log.V(2).Info("context is gone", "index", index, "err", ctx.Err())
+					log.V(2).Info(ctx.Err().Error(), "index", index)
 					lastLine = nil
 					return ctx.Err()
 				}
@@ -159,7 +159,7 @@ func validateContext( //nolint:funlen,gocyclo
 			case errChan <- err:
 				// nominal case
 			case <-ctx.Done():
-				log.V(2).Info("context is gone", "err", ctx.Err())
+				log.V(2).Info(ctx.Err().Error())
 				return
 			}
 		}
@@ -202,7 +202,7 @@ func validateContext( //nolint:funlen,gocyclo
 				case errChan <- err:
 					// nominal case
 				case <-ctx.Done():
-					log.V(2).Info("context is gone", "index", lastIndex)
+					log.V(2).Info(ctx.Err().Error(), "index", lastIndex)
 				}
 			}
 		}
@@ -267,7 +267,7 @@ func overrideUsingPrefix(def *editorconfig.Definition, prefix string) error {
 func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan error { // nolint:funlen,gocyclo
 	errChan := make(chan error)
 
-	log.V(1).Info("lint", "filename", filename)
+	log.V(1).Info("lint")
 
 	go func() {
 		defer close(errChan)
@@ -341,7 +341,7 @@ func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan e
 		}
 
 		if !ok {
-			log.V(2).Info("skipped unreadable or empty file", "filename", filename)
+			log.V(2).Info("skipped unreadable or empty file")
 			return
 		}
 
@@ -352,11 +352,11 @@ func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan e
 		}
 
 		if isBinary {
-			log.V(2).Info("binary file detected and skipped", "filename", filename)
+			log.V(2).Info("binary file detected and skipped")
 			return
 		}
 
-		log.V(2).Info("charset probed", "filename", filename, "charset", charset)
+		log.V(2).Info("charset probed", "charset", charset)
 
 		eChan := validateContext(ctx, r, charset, log, def, extraDef)
 
