@@ -64,10 +64,14 @@ without a final newline.`),
 			t.Parallel()
 
 			insertFinalNewline := !tc.InsertFinalNewline
-			def := &definition{
-				Definition: editorconfig.Definition{
+
+			def, err := newDefinition(
+				&editorconfig.Definition{
 					InsertFinalNewline: &insertFinalNewline,
 				},
+			)
+			if err != nil {
+				t.Fatal(err)
 			}
 
 			r := bytes.NewReader(tc.File)
@@ -215,14 +219,18 @@ func TestLintImages(t *testing.T) {
 }
 
 func TestOverridingUsingPrefix(t *testing.T) {
-	def := &definition{
-		Definition: editorconfig.Definition{
+	def, err := newDefinition(
+		&editorconfig.Definition{
 			Charset:     "utf-8 bom",
 			IndentStyle: "tab",
 			IndentSize:  "3",
 			TabWidth:    3,
 		},
+	)
+	if err != nil {
+		t.Fatal(err)
 	}
+
 	raw := make(map[string]string)
 	raw["@_charset"] = "unset"
 	raw["@_indent_style"] = "space"
@@ -230,8 +238,7 @@ func TestOverridingUsingPrefix(t *testing.T) {
 	raw["@_tab_width"] = "4"
 	def.Definition.Raw = raw
 
-	err := overrideUsingPrefix(def, "@_")
-	if err != nil {
+	if err := overrideUsingPrefix(def, "@_"); err != nil {
 		t.Fatal(err)
 	}
 
