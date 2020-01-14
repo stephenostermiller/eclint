@@ -83,7 +83,7 @@ func PrintError(opt Option, au aurora.Aurora, filename string, err error) error 
 	stderr := opt.Stderr
 
 	if ve, ok := err.(ValidationError); ok {
-		log.V(4).Info("lint error", "error", ve)
+		log.V(3).Info("lint error", "error", ve)
 
 		if !opt.Summary {
 			vi := au.Green(strconv.Itoa(ve.Index + 1))
@@ -100,7 +100,11 @@ func PrintError(opt Option, au aurora.Aurora, filename string, err error) error 
 		}
 	} else {
 		log.V(2).Info("lint error", "filename", filename, "error", err.Error())
-		fmt.Fprintf(stderr, "%s %s: %s\n", au.Red("[ERROR]"), au.Magenta(filename), err)
+		if !opt.Summary {
+			fmt.Fprintf(stderr, "%s %s\n", au.Red("[ERROR]"), err)
+		} else {
+			fmt.Fprintf(stderr, "%s: %s %s\n", au.Magenta(filename), au.Red("[ERROR]"), err)
+		}
 	}
 
 	return nil

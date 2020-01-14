@@ -20,6 +20,7 @@ type definition struct {
 func newDefinition(d *editorconfig.Definition) (*definition, error) {
 	def := &definition{
 		Definition: *d,
+		TabWidth:   d.TabWidth,
 	}
 
 	if def.IndentStyle != "" && def.IndentStyle != UnsetValue {

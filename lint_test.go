@@ -42,10 +42,13 @@ without a final newline.`),
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
 
-			def := &definition{
-				Definition: editorconfig.Definition{
+			def, err := newDefinition(
+				&editorconfig.Definition{
 					InsertFinalNewline: &tc.InsertFinalNewline,
 				},
+			)
+			if err != nil {
+				t.Fatal(err)
 			}
 
 			r := bytes.NewReader(tc.File)

@@ -68,6 +68,8 @@ func ReadLinesContext(ctx context.Context, r io.Reader, fn LineContextFunc) erro
 		if err != nil {
 			return err
 		}
+
+		i++
 	}
 
 	return nil
