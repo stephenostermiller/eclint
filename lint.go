@@ -28,8 +28,9 @@ const (
 	Utf8 = "utf-8"
 )
 
-// extraDefinition contains the fields that aren't native to EditorConfig.
-type extraDefinition struct {
+// definition contains the fields that aren't native to EditorConfig.Definition
+type definition struct {
+	editorconfig.Definition
 	BlockCommentStart []byte
 	BlockComment      []byte
 	BlockCommentEnd   []byte
@@ -43,8 +44,7 @@ func validateContext( //nolint:funlen,gocyclo
 	r io.Reader,
 	charset string,
 	log logr.Logger,
-	def *editorconfig.Definition,
-	extraDef *extraDefinition,
+	def *definition,
 ) <-chan error {
 	errChan := make(chan error)
 
@@ -99,20 +99,20 @@ func validateContext( //nolint:funlen,gocyclo
 			lastIndex = index
 
 			if def.IndentStyle != "" && def.IndentStyle != UnsetValue && def.IndentSize != UnsetValue {
-				if insideBlockComment && extraDef.BlockCommentEnd != nil {
-					insideBlockComment = !isBlockCommentEnd(extraDef.BlockCommentEnd, data)
+				if insideBlockComment && def.BlockCommentEnd != nil {
+					insideBlockComment = !isBlockCommentEnd(def.BlockCommentEnd, data)
 				}
 
 				err = indentStyle(def.IndentStyle, indentSize, data)
-				if err != nil && insideBlockComment && extraDef.BlockComment != nil {
+				if err != nil && insideBlockComment && def.BlockComment != nil {
 					// The indentation may fail within a block comment.
 					if ve, ok := err.(ValidationError); ok {
-						err = checkBlockComment(ve.Position, extraDef.BlockComment, data)
+						err = checkBlockComment(ve.Position, def.BlockComment, data)
 					}
 				}
 
-				if err == nil && !insideBlockComment && extraDef.BlockCommentStart != nil {
-					insideBlockComment = isBlockCommentStart(extraDef.BlockCommentStart, data)
+				if err == nil && !insideBlockComment && def.BlockCommentStart != nil {
+					insideBlockComment = isBlockCommentStart(def.BlockCommentStart, data)
 				}
 			}
 
@@ -120,7 +120,7 @@ func validateContext( //nolint:funlen,gocyclo
 				err = trimTrailingWhitespace(data)
 			}
 
-			if err == nil && extraDef.MaxLength > 0 {
+			if err == nil && def.MaxLength > 0 {
 				// Remove any BOM from the first line.
 				d := data
 				if index == 0 && charset != "" {
@@ -131,7 +131,7 @@ func validateContext( //nolint:funlen,gocyclo
 						}
 					}
 				}
-				err = MaxLineLength(extraDef.MaxLength, extraDef.TabWidth, d)
+				err = MaxLineLength(def.MaxLength, def.TabWidth, d)
 			}
 
 			// Enrich the error with the line number
@@ -216,12 +216,11 @@ func validate(
 	r io.Reader,
 	charset string,
 	log logr.Logger,
-	def *editorconfig.Definition,
-	extraDef *extraDefinition,
+	def *definition,
 ) []error {
 	errs := make([]error, 0)
 
-	errChan := validateContext(context.Background(), r, charset, log, def, extraDef)
+	errChan := validateContext(context.Background(), r, charset, log, def)
 
 	for err := range errChan {
 		errs = append(errs, err)
@@ -230,7 +229,7 @@ func validate(
 	return errs
 }
 
-func overrideUsingPrefix(def *editorconfig.Definition, prefix string) error {
+func overrideUsingPrefix(def *definition, prefix string) error {
 	for k, v := range def.Raw {
 		if strings.HasPrefix(k, prefix) {
 			nk := k[len(prefix):]
@@ -274,24 +273,24 @@ func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan e
 
 		// XXX editorconfig should be able to treat a flux of
 		// filenames with caching capabilities.
-		def, err := editorconfig.GetDefinitionForFilename(filename)
+		d, err := editorconfig.GetDefinitionForFilename(filename)
 		if err != nil {
 			errChan <- fmt.Errorf("cannot get definition for filename %s. %w", filename, err)
 			return
 		}
 
-		extraDef := &extraDefinition{
-			TabWidth: def.TabWidth,
+		def := &definition{
+			Definition: *d,
 		}
 
 		if def.IndentStyle != "" && def.IndentStyle != UnsetValue {
 			bs, ok := def.Raw["block_comment_start"]
 			if ok && bs != "" && bs != UnsetValue {
-				extraDef.BlockCommentStart = []byte(bs)
+				def.BlockCommentStart = []byte(bs)
 				bc, ok := def.Raw["block_comment"]
 
 				if ok && bc != "" && bs != UnsetValue {
-					extraDef.BlockComment = []byte(bc)
+					def.BlockComment = []byte(bc)
 				}
 
 				be, ok := def.Raw["block_comment_end"]
@@ -300,7 +299,7 @@ func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan e
 					return
 				}
 
-				extraDef.BlockCommentEnd = []byte(be)
+				def.BlockCommentEnd = []byte(be)
 			}
 		}
 
@@ -311,10 +310,10 @@ func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan e
 				return
 			}
 
-			extraDef.MaxLength = ml
+			def.MaxLength = ml
 
-			if extraDef.TabWidth <= 0 {
-				extraDef.TabWidth = DefaultTabWidth
+			if def.TabWidth <= 0 {
+				def.TabWidth = DefaultTabWidth
 			}
 		}
 
@@ -358,7 +357,7 @@ func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan e
 
 		log.V(2).Info("charset probed", "charset", charset)
 
-		eChan := validateContext(ctx, r, charset, log, def, extraDef)
+		eChan := validateContext(ctx, r, charset, log, def)
 
 		for {
 			select {

@@ -42,12 +42,14 @@ without a final newline.`),
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
 
-			def := &editorconfig.Definition{
-				InsertFinalNewline: &tc.InsertFinalNewline,
+			def := &definition{
+				Definition: editorconfig.Definition{
+					InsertFinalNewline: &tc.InsertFinalNewline,
+				},
 			}
 
 			r := bytes.NewReader(tc.File)
-			for _, err := range validate(r, "utf-8", l, def, &extraDefinition{}) {
+			for _, err := range validate(r, "utf-8", l, def) {
 				if err != nil {
 					t.Errorf("no errors where expected, got %s", err)
 				}
@@ -59,13 +61,15 @@ without a final newline.`),
 			t.Parallel()
 
 			insertFinalNewline := !tc.InsertFinalNewline
-			def := &editorconfig.Definition{
-				InsertFinalNewline: &insertFinalNewline,
+			def := &definition{
+				Definition: editorconfig.Definition{
+					InsertFinalNewline: &insertFinalNewline,
+				},
 			}
 
 			r := bytes.NewReader(tc.File)
 
-			for _, err := range validate(r, "utf-8", l, def, &extraDefinition{}) {
+			for _, err := range validate(r, "utf-8", l, def) {
 				if err == nil {
 					t.Error("an error was expected")
 				}
@@ -116,13 +120,18 @@ func TestLintInvalid(t *testing.T) {
 
 func TestBlockComment(t *testing.T) {
 	tests := []struct {
-		Name     string
-		ExtraDef extraDefinition
-		File     []byte
+		Name string
+		Def  definition
+		File []byte
 	}{
 		{
 			Name: "Java",
-			ExtraDef: extraDefinition{
+			Def: definition{
+				Definition: editorconfig.Definition{
+					EndOfLine:   "lf",
+					Charset:     "utf-8",
+					IndentStyle: "tab",
+				},
 				BlockCommentStart: []byte("/*"),
 				BlockComment:      []byte("*"),
 				BlockCommentEnd:   []byte("*/"),
@@ -145,14 +154,8 @@ func TestBlockComment(t *testing.T) {
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
 
-			def := &editorconfig.Definition{
-				EndOfLine:   "lf",
-				Charset:     "utf-8",
-				IndentStyle: "tab",
-			}
-
 			r := bytes.NewReader(tc.File)
-			for _, err := range validate(r, "utf-8", l, def, &tc.ExtraDef) {
+			for _, err := range validate(r, "utf-8", l, &tc.Def) {
 				if err != nil {
 					t.Errorf("no errors where expected, got %s", err)
 				}
@@ -209,18 +212,20 @@ func TestLintImages(t *testing.T) {
 }
 
 func TestOverridingUsingPrefix(t *testing.T) {
-	def := &editorconfig.Definition{
-		Charset:     "utf-8 bom",
-		IndentStyle: "tab",
-		IndentSize:  "3",
-		TabWidth:    3,
+	def := &definition{
+		Definition: editorconfig.Definition{
+			Charset:     "utf-8 bom",
+			IndentStyle: "tab",
+			IndentSize:  "3",
+			TabWidth:    3,
+		},
 	}
 	raw := make(map[string]string)
 	raw["@_charset"] = "unset"
 	raw["@_indent_style"] = "space"
 	raw["@_indent_size"] = "4"
 	raw["@_tab_width"] = "4"
-	def.Raw = raw
+	def.Definition.Raw = raw
 
 	err := overrideUsingPrefix(def, "@_")
 	if err != nil {
