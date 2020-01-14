@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/editorconfig/editorconfig-core-go/v2"
 	"github.com/go-logr/logr"
 )
 
@@ -27,16 +26,6 @@ const (
 	// Utf8 is the ubiquitous character set
 	Utf8 = "utf-8"
 )
-
-// definition contains the fields that aren't native to EditorConfig.Definition
-type definition struct {
-	editorconfig.Definition
-	BlockCommentStart []byte
-	BlockComment      []byte
-	BlockCommentEnd   []byte
-	MaxLength         int
-	TabWidth          int
-}
 
 // validateContext is where the validations rules are applied
 func validateContext( //nolint:funlen,gocyclo
@@ -263,58 +252,16 @@ func overrideUsingPrefix(def *definition, prefix string) error {
 }
 
 // LintContext does lint but with a context
-func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan error { // nolint:funlen,gocyclo
+func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan error { // nolint:funlen
 	errChan := make(chan error)
-
-	log.V(1).Info("lint")
 
 	go func() {
 		defer close(errChan)
 
-		// XXX editorconfig should be able to treat a flux of
-		// filenames with caching capabilities.
-		d, err := editorconfig.GetDefinitionForFilename(filename)
+		def, err := newDefinitionForFilename(filename)
 		if err != nil {
-			errChan <- fmt.Errorf("cannot get definition for filename %s. %w", filename, err)
+			errChan <- err
 			return
-		}
-
-		def := &definition{
-			Definition: *d,
-		}
-
-		if def.IndentStyle != "" && def.IndentStyle != UnsetValue {
-			bs, ok := def.Raw["block_comment_start"]
-			if ok && bs != "" && bs != UnsetValue {
-				def.BlockCommentStart = []byte(bs)
-				bc, ok := def.Raw["block_comment"]
-
-				if ok && bc != "" && bs != UnsetValue {
-					def.BlockComment = []byte(bc)
-				}
-
-				be, ok := def.Raw["block_comment_end"]
-				if !ok || be == "" || be == UnsetValue {
-					errChan <- fmt.Errorf(".editorconfig: block_comment_end was expected, none were found")
-					return
-				}
-
-				def.BlockCommentEnd = []byte(be)
-			}
-		}
-
-		if mll, ok := def.Raw["max_line_length"]; ok && mll != "off" && mll != UnsetValue {
-			ml, er := strconv.Atoi(mll)
-			if er != nil || ml < 0 {
-				errChan <- fmt.Errorf(".editorconfig: max_line_length expected a non-negative number, got %q", mll)
-				return
-			}
-
-			def.MaxLength = ml
-
-			if def.TabWidth <= 0 {
-				def.TabWidth = DefaultTabWidth
-			}
 		}
 
 		fp, err := os.Open(filename)
@@ -340,7 +287,7 @@ func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan e
 		}
 
 		if !ok {
-			log.V(2).Info("skipped unreadable or empty file")
+			log.V(1).Info("skipped unreadable or empty file")
 			return
 		}
 
@@ -351,7 +298,7 @@ func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan e
 		}
 
 		if isBinary {
-			log.V(2).Info("binary file detected and skipped")
+			log.V(1).Info("binary file detected and skipped")
 			return
 		}
 
