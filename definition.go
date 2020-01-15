@@ -3,6 +3,7 @@ package eclint
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/editorconfig/editorconfig-core-go/v2"
 )
@@ -10,17 +11,30 @@ import (
 // definition contains the fields that aren't native to EditorConfig.Definition
 type definition struct {
 	editorconfig.Definition
-	BlockCommentStart []byte
-	BlockComment      []byte
-	BlockCommentEnd   []byte
-	MaxLength         int
-	TabWidth          int
+	BlockCommentStart  []byte
+	BlockComment       []byte
+	BlockCommentEnd    []byte
+	MaxLength          int
+	TabWidth           int
+	IndentSize         int
+	LastLine           []byte
+	LastIndex          int
+	InsideBlockComment bool
 }
 
 func newDefinition(d *editorconfig.Definition) (*definition, error) {
 	def := &definition{
 		Definition: *d,
 		TabWidth:   d.TabWidth,
+	}
+
+	if d.IndentSize != "" && d.IndentSize != UnsetValue {
+		is, err := strconv.Atoi(d.IndentSize)
+		if err != nil {
+			return nil, err
+		}
+
+		def.IndentSize = is
 	}
 
 	if def.IndentStyle != "" && def.IndentStyle != UnsetValue {
@@ -67,4 +81,41 @@ func newDefinitionForFilename(filename string) (*definition, error) {
 	}
 
 	return newDefinition(d)
+}
+
+// OverrideDefinitionUsingPrefix is an helper that takes the prefixed values.
+//
+// It replaces thoses values into the nominal ones. That way a tool could a
+// different set of definition than the real editor would.
+func OverrideDefinitionUsingPrefix(def *editorconfig.Definition, prefix string) error {
+	for k, v := range def.Raw {
+		if strings.HasPrefix(k, prefix) {
+			nk := k[len(prefix):]
+			def.Raw[nk] = v
+
+			switch nk {
+			case "indent_style":
+				def.IndentStyle = v
+			case "indent_size":
+				def.IndentSize = v
+			case "charset":
+				def.Charset = v
+			case "end_of_line":
+				def.EndOfLine = v
+			case "tab_width":
+				i, err := strconv.Atoi(v)
+				if err != nil {
+					return fmt.Errorf("tab_width cannot be set. %w", err)
+				}
+
+				def.TabWidth = i
+			case "trim_trailing_whitespace":
+				return fmt.Errorf("%v cannot be overridden yet, pr welcome", nk)
+			case "insert_final_newline":
+				return fmt.Errorf("%v cannot be overridden yet, pr welcome", nk)
+			}
+		}
+	}
+
+	return nil
 }

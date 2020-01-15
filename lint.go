@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strconv"
-	"strings"
 
 	"github.com/go-logr/logr"
 )
@@ -40,14 +38,6 @@ func validateContext( //nolint:funlen,gocyclo
 	go func() {
 		defer close(errChan)
 
-		indentSize, _ := strconv.Atoi(def.IndentSize)
-
-		var lastLine []byte
-
-		var lastIndex int
-
-		var insideBlockComment bool
-
 		var err error
 
 		if err != nil {
@@ -64,44 +54,44 @@ func validateContext( //nolint:funlen,gocyclo
 			var err error
 
 			// The last line may not have the expected ending.
-			if lastLine != nil && def.EndOfLine != "" && def.EndOfLine != UnsetValue {
-				err = endOfLine(def.EndOfLine, lastLine)
+			if def.LastLine != nil && def.EndOfLine != "" && def.EndOfLine != UnsetValue {
+				err = endOfLine(def.EndOfLine, def.LastLine)
 				// XXX not so nice hack
 				if ve, ok := err.(ValidationError); ok {
-					ve.Line = lastLine
-					ve.Index = lastIndex
+					ve.Line = def.LastLine
+					ve.Index = def.LastIndex
 
-					lastLine = data
-					lastIndex = index
+					def.LastLine = data
+					def.LastIndex = index
 
 					select {
 					case errChan <- ve:
 						// nominal case
 					case <-ctx.Done():
-						log.V(2).Info(ctx.Err().Error(), "index", lastIndex, "err", ctx.Err())
+						log.V(2).Info(ctx.Err().Error(), "index", def.LastIndex, "err", ctx.Err())
 						return ctx.Err()
 					}
 				}
 			}
 
-			lastLine = data
-			lastIndex = index
+			def.LastLine = data
+			def.LastIndex = index
 
-			if def.IndentStyle != "" && def.IndentStyle != UnsetValue && def.IndentSize != UnsetValue {
-				if insideBlockComment && def.BlockCommentEnd != nil {
-					insideBlockComment = !isBlockCommentEnd(def.BlockCommentEnd, data)
+			if def.IndentStyle != "" && def.IndentStyle != UnsetValue && def.IndentSize > 0 {
+				if def.InsideBlockComment && def.BlockCommentEnd != nil {
+					def.InsideBlockComment = !isBlockCommentEnd(def.BlockCommentEnd, data)
 				}
 
-				err = indentStyle(def.IndentStyle, indentSize, data)
-				if err != nil && insideBlockComment && def.BlockComment != nil {
+				err = indentStyle(def.IndentStyle, def.IndentSize, data)
+				if err != nil && def.InsideBlockComment && def.BlockComment != nil {
 					// The indentation may fail within a block comment.
 					if ve, ok := err.(ValidationError); ok {
 						err = checkBlockComment(ve.Position, def.BlockComment, data)
 					}
 				}
 
-				if err == nil && !insideBlockComment && def.BlockCommentStart != nil {
-					insideBlockComment = isBlockCommentStart(def.BlockCommentStart, data)
+				if err == nil && !def.InsideBlockComment && def.BlockCommentStart != nil {
+					def.InsideBlockComment = isBlockCommentStart(def.BlockCommentStart, data)
 				}
 			}
 
@@ -133,7 +123,7 @@ func validateContext( //nolint:funlen,gocyclo
 					// nominal case
 				case <-ctx.Done():
 					log.V(2).Info(ctx.Err().Error(), "index", index)
-					lastLine = nil
+					def.LastLine = nil
 					return ctx.Err()
 				}
 
@@ -153,51 +143,50 @@ func validateContext( //nolint:funlen,gocyclo
 			}
 		}
 
-		if lastLine != nil && def.InsertFinalNewline != nil {
-			var err error
-
-			var lastChar byte
-
-			if len(lastLine) > 0 {
-				lastChar = lastLine[len(lastLine)-1]
+		err = validateLastLine(def)
+		if err != nil {
+			if ve, ok := err.(ValidationError); ok {
+				ve.Line = def.LastLine
+				ve.Index = def.LastIndex
+				err = ve
 			}
 
-			if lastChar != 0x0 && lastChar != cr && lastChar != lf {
-				if *def.InsertFinalNewline {
-					err = fmt.Errorf("missing the final newline")
-				}
-			} else {
-				if def.EndOfLine != "" {
-					err = endOfLine(def.EndOfLine, lastLine)
-				}
-
-				if err != nil {
-					if !*def.InsertFinalNewline {
-						err = fmt.Errorf("found an extraneous final newline")
-					} else {
-						err = nil
-					}
-				}
-			}
-
-			if err != nil {
-				if ve, ok := err.(ValidationError); ok {
-					ve.Line = lastLine
-					ve.Index = lastIndex
-					err = ve
-				}
-
-				select {
-				case errChan <- err:
-					// nominal case
-				case <-ctx.Done():
-					log.V(2).Info(ctx.Err().Error(), "index", lastIndex)
-				}
+			select {
+			case errChan <- err:
+				// nominal case
+			case <-ctx.Done():
+				log.V(2).Info(ctx.Err().Error(), "index", def.LastIndex)
 			}
 		}
 	}()
 
 	return errChan
+}
+
+// validateLastLine
+func validateLastLine(def *definition) error {
+	if def.LastLine != nil && def.InsertFinalNewline != nil {
+		var lastChar byte
+
+		if len(def.LastLine) > 0 {
+			lastChar = def.LastLine[len(def.LastLine)-1]
+		}
+
+		if lastChar != 0x0 && lastChar != cr && lastChar != lf {
+			if *def.InsertFinalNewline {
+				return fmt.Errorf("missing the final newline")
+			}
+		} else {
+			if def.EndOfLine != "" {
+				err := endOfLine(def.EndOfLine, def.LastLine)
+				if err != nil && !*def.InsertFinalNewline {
+					return fmt.Errorf("found an extraneous final newline")
+				}
+			}
+		}
+	}
+
+	return nil
 }
 
 // validate is where the validations rules are applied
@@ -218,41 +207,8 @@ func validate(
 	return errs
 }
 
-func overrideUsingPrefix(def *definition, prefix string) error {
-	for k, v := range def.Raw {
-		if strings.HasPrefix(k, prefix) {
-			nk := k[len(prefix):]
-			def.Raw[nk] = v
-
-			switch nk {
-			case "indent_style":
-				def.IndentStyle = v
-			case "indent_size":
-				def.IndentSize = v
-			case "charset":
-				def.Charset = v
-			case "end_of_line":
-				def.EndOfLine = v
-			case "tab_width":
-				i, err := strconv.Atoi(v)
-				if err != nil {
-					return fmt.Errorf("tab_width cannot be set. %w", err)
-				}
-
-				def.TabWidth = i
-			case "trim_trailing_whitespace":
-				return fmt.Errorf("%v cannot be overridden yet, pr welcome", nk)
-			case "insert_final_newline":
-				return fmt.Errorf("%v cannot be overridden yet, pr welcome", nk)
-			}
-		}
-	}
-
-	return nil
-}
-
 // LintContext does lint but with a context
-func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan error { // nolint:funlen
+func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan error { //nolint:funlen
 	errChan := make(chan error)
 
 	go func() {
@@ -272,7 +228,6 @@ func LintContext(ctx context.Context, filename string, log logr.Logger) <-chan e
 
 		defer fp.Close()
 
-		err = overrideUsingPrefix(def, "eclint_")
 		if err != nil {
 			errChan <- err
 			return
