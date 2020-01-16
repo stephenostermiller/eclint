@@ -37,7 +37,7 @@ golangci-lint:
   stage: lint
   image: golangci/golangci-lint
   script:
-    - golangci-lint run -v
+    - golangci-lint run -v ./...
       --issues-exit-code 0
       --out-format checkstyle > report.xml
   artifacts:

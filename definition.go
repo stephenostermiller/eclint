@@ -8,6 +8,9 @@ import (
 	"github.com/editorconfig/editorconfig-core-go/v2"
 )
 
+// prefix used to override
+const prefix = "eclint_"
+
 // definition contains the fields that aren't native to EditorConfig.Definition
 type definition struct {
 	editorconfig.Definition
@@ -78,6 +81,11 @@ func newDefinitionForFilename(filename string) (*definition, error) {
 	d, err := editorconfig.GetDefinitionForFilename(filename)
 	if err != nil {
 		return nil, fmt.Errorf("cannot get definition for filename %s. %w", filename, err)
+	}
+
+	err = OverrideDefinitionUsingPrefix(d, prefix)
+	if err != nil {
+		return nil, fmt.Errorf("cannot override definition using prefix %s. %w", prefix, err)
 	}
 
 	return newDefinition(d)
