@@ -2,8 +2,11 @@ module gitlab.com/greut/eclint
 
 go 1.13
 
+replace github.com/go-cmd/cmd => github.com/greut/cmd v1.2.1-0.20200524075248-f3728cce9334
+
 require (
 	github.com/editorconfig/editorconfig-core-go/v2 v2.3.3
+	github.com/go-cmd/cmd v1.2.0
 	github.com/go-logr/logr v0.1.0
 	github.com/gogs/chardet v0.0.0-20191104214054-4b6791f73a28
 	github.com/google/go-cmp v0.4.1

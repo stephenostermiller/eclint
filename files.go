@@ -1,13 +1,12 @@
 package eclint
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 
+	"github.com/go-cmd/cmd"
 	"github.com/go-logr/logr"
 )
 
@@ -68,8 +67,6 @@ func WalkContext(ctx context.Context, paths ...string) (<-chan string, <-chan er
 // quoted and escaped file names. This method also returns directories for
 // any submodule there is. Submodule will be skipped afterwards and thus
 // not checked.
-//
-// Future work: use go-cmd for async call.
 func GitLsFilesContext(ctx context.Context, path string) (<-chan string, <-chan error) {
 	filesChan := make(chan string, 128)
 	errChan := make(chan error, 1)
@@ -78,29 +75,40 @@ func GitLsFilesContext(ctx context.Context, path string) (<-chan string, <-chan 
 		defer close(filesChan)
 		defer close(errChan)
 
-		output, err := exec.CommandContext(ctx, "git", "ls-files", "-z", path).Output()
-		if err != nil {
-			if e, ok := err.(*exec.ExitError); ok {
-				if e.ExitCode() == 128 {
-					err = fmt.Errorf("not a git repository")
-				} else {
-					err = fmt.Errorf("git ls-files failed with %s", e.Stderr)
-				}
-			}
-
-			errChan <- err
-
-			return
+		emptyByte := byte(0)
+		opts := cmd.Options{
+			Streaming: true,
+			SplitChar: &emptyByte,
 		}
+		cmd := cmd.NewCmdOptions(opts, "git", "ls-files", "-z", path)
 
-		fs := bytes.Split(output, []byte{0})
-		// last line is empty
-		for _, f := range fs[:len(fs)-1] {
+		cmd.Start()
+
+		stdOut := true
+		stdErr := true
+		for stdErr && stdOut {
 			select {
-			case filesChan <- string(f):
-				// everything is good
 			case <-ctx.Done():
-				return
+				err := cmd.Stop()
+				if err != nil {
+					err = ctx.Err()
+				}
+				errChan <- err
+			case line, ok := <-cmd.Stdout:
+				if !ok {
+					stdOut = false
+					break
+				}
+
+				println(line)
+				filesChan <- line
+			case line, ok := <-cmd.Stderr:
+				if !ok {
+					stdOut = false
+					break
+				}
+
+				errChan <- fmt.Errorf(line)
 			}
 		}
 	}()

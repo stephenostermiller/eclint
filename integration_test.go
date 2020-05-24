@@ -11,7 +11,7 @@ import (
 func TestLintSimple(t *testing.T) {
 	l := tlogr.TestLogger{}
 
-	for _, err := range eclint.Lint("testdata/simple/simple.txt", l) {
+	for _, err := range eclint.Lint("testdata/simple/simple file.txt", l) {
 		if err != nil {
 			t.Errorf("no errors where expected, got %s", err)
 		}
