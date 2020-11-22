@@ -10,11 +10,12 @@ import (
 	"syscall"
 
 	"github.com/editorconfig/editorconfig-core-go/v2"
+	"github.com/go-logr/zapr"
 	"github.com/mattn/go-colorable"
 	"gitlab.com/greut/eclint"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 	"golang.org/x/term"
-	"k8s.io/klog/v2"
-	"k8s.io/klog/v2/klogr"
 )
 
 var version = "dev"
@@ -28,20 +29,25 @@ func main() { // nolint: funlen
 	color := "auto"
 	cpuprofile := ""
 	memprofile := ""
-	log := klogr.New()
+
+	var logger *zap.Logger
+	defer func() {
+		if logger != nil {
+			logger.Sync()
+		}
+	}()
+
+	levelFlag := uint(0)
 
 	// hack to ensure other deferrable are executed beforehand.
 	retcode := 0
 
 	defer func() { os.Exit(retcode) }()
 
-	defer klog.Flush()
-
 	opt := &eclint.Option{
 		Stdout:            os.Stdout,
 		ShowErrorQuantity: 10,
 		IsTerminal:        term.IsTerminal(int(syscall.Stdout)), //nolint: unconvert
-		Log:               log,
 	}
 
 	if runtime.GOOS == "windows" {
@@ -49,7 +55,6 @@ func main() { // nolint: funlen
 	}
 
 	// Flags
-	klog.InitFlags(nil)
 	flag.BoolVar(&flagVersion, "version", false, "print the version number")
 	flag.StringVar(&color, "color", color, `use color when printing; can be "always", "auto", or "never"`)
 	flag.BoolVar(&opt.Summary, "summary", opt.Summary, "enable the summary view")
@@ -69,6 +74,7 @@ func main() { // nolint: funlen
 	flag.StringVar(&opt.Exclude, "exclude", opt.Exclude, "paths to exclude")
 	flag.StringVar(&cpuprofile, "cpuprofile", cpuprofile, "write cpu profile to `file`")
 	flag.StringVar(&memprofile, "memprofile", memprofile, "write mem profile to `file`")
+	flag.UintVar(&levelFlag, "v", levelFlag, "logging level")
 	flag.Parse()
 
 	if flagVersion {
@@ -76,6 +82,22 @@ func main() { // nolint: funlen
 
 		return
 	}
+
+	// zapLevel = -logrLevel
+	atom := zap.NewAtomicLevelAt(zapcore.Level(-levelFlag))
+
+	config := zap.NewDevelopmentConfig()
+	config.Level = atom
+	config.EncoderConfig.EncodeLevel = zapcore.CapitalColorLevelEncoder
+
+	logger, err := config.Build()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+
+	log := zapr.NewLogger(logger)
+	opt.Log = log
 
 	switch color {
 	case "always":
