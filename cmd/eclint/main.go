@@ -33,7 +33,7 @@ func main() { // nolint: funlen
 	var logger *zap.Logger
 	defer func() {
 		if logger != nil {
-			logger.Sync()
+			logger.Sync() // nolint: errcheck
 		}
 	}()
 
@@ -93,7 +93,9 @@ func main() { // nolint: funlen
 	logger, err := config.Build()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		retcode = 1
+
+		return
 	}
 
 	log := zapr.NewLogger(logger)
