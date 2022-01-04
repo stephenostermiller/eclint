@@ -74,7 +74,38 @@ func endOfLine(eol string, data []byte) error {
 }
 
 // indentStyle checks that the line beginnings are either space or tabs.
-func indentStyle(style string, size int, data []byte) error {
+func indentStyle(style string, data []byte) error {
+	var c byte
+
+	var x byte
+
+	switch style {
+	case SpaceValue:
+		c = space
+		x = tab
+	case TabValue:
+		c = tab
+		x = space
+	case UnsetValue:
+		return nil
+	default:
+		return fmt.Errorf("%w: %q is an invalid value of indent_style, want tab or space", ErrConfiguration, style)
+	}
+
+	for i := 0; i < len(data); i++ {
+		if data[i] == x {
+			return ValidationError{
+				Message:  fmt.Sprintf("indentation style mismatch expected %q (%s) got %q", c, style, x),
+				Position: i,
+			}
+		}
+	}
+
+	return nil
+}
+
+// indentStyleAndSize checks that the line beginnings are either space or tabs and that it matches the size.
+func indentStyleAndSize(style string, size int, data []byte) error {
 	var c byte
 
 	var x byte

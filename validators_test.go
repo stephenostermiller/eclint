@@ -205,7 +205,7 @@ func TestIndentStyle(t *testing.T) {
 		tc := tc
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
-			err := indentStyle(tc.IndentStyle, tc.IndentSize, tc.Line)
+			err := indentStyleAndSize(tc.IndentStyle, tc.IndentSize, tc.Line)
 			if err != nil {
 				t.Errorf("no errors were expected, got %s", err)
 			}
@@ -256,7 +256,7 @@ func TestIndentStyleFailure(t *testing.T) {
 		tc := tc
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
-			err := indentStyle(tc.IndentStyle, tc.IndentSize, tc.Line)
+			err := indentStyleAndSize(tc.IndentStyle, tc.IndentSize, tc.Line)
 			if err == nil {
 				t.Error("an error was expected")
 			}
