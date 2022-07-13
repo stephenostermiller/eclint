@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 
 	"github.com/go-logr/logr"
@@ -45,21 +46,27 @@ func WalkContext(ctx context.Context, paths ...string) (<-chan string, <-chan er
 		defer close(errChan)
 
 		for _, path := range paths {
-			err := godirwalk.Walk(path, &godirwalk.Options{
-				Callback: func(filename string, de *godirwalk.Dirent) error {
-					select {
-					case filesChan <- filename:
-						return nil
-					case <-ctx.Done():
-						return fmt.Errorf("walking dir got interrupted: %w", ctx.Err())
-					}
-				},
-				Unsorted: true,
-			})
-			if err != nil {
-				errChan <- err
+			if file_info, err := os.Stat(path); err == nil && !file_info.IsDir() {
+				// The path points to a full file, don't use godirwalk.
+				// Directly send the path into the filesChan channel.
+				filesChan <- path
+			} else {
+				err := godirwalk.Walk(path, &godirwalk.Options{
+					Callback: func(filename string, de *godirwalk.Dirent) error {
+						select {
+						case filesChan <- filename:
+							return nil
+						case <-ctx.Done():
+							return fmt.Errorf("walking dir got interrupted: %w", ctx.Err())
+						}
+					},
+					Unsorted: true,
+				})
+				if err != nil {
+					errChan <- err
 
-				break
+					break
+				}
 			}
 		}
 	}()
