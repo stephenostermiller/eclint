@@ -7,11 +7,12 @@ import (
 	"io"
 )
 
+// ErrKnownIssue represents a known issue that needs data to reproduce it.
 var ErrKnownIssue = errors.New("https://gitlab.com/greut/eclint/-/issues/new")
 
 // LineFunc is the callback for a line.
 //
-// It returns the line number starting from zero.
+// It returns the line number starting from zero, the line with the endings and whenever it the last line or not.
 type LineFunc func(int, []byte, bool) error
 
 // SplitLines works like bufio.ScanLines while keeping the line endings.
