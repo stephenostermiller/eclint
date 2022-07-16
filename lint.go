@@ -133,25 +133,14 @@ func validate( // nolint: cyclop,gocognit,funlen
 			}
 		}
 
-		if err == nil && // nolint:nestif
-			def.IndentStyle != "" &&
-			def.IndentStyle != UnsetValue &&
-			def.Definition.IndentSize != UnsetValue {
-			if def.InsideBlockComment && def.BlockCommentEnd != nil {
-				def.InsideBlockComment = !isBlockCommentEnd(def.BlockCommentEnd, data)
-			}
+		if err == nil && def.IndentStyle != "" &&
+			def.IndentStyle != UnsetValue {
 
-			err = indentStyle(def.IndentStyle, def.IndentSize, data)
-			if err != nil && def.InsideBlockComment && def.BlockComment != nil {
-				// The indentation may fail within a block comment.
-				var ve ValidationError
-				if ok := errors.As(err, &ve); ok {
-					err = checkBlockComment(ve.Position, def.BlockComment, data)
-				}
-			}
-
-			if err == nil && !def.InsideBlockComment && def.BlockCommentStart != nil {
-				def.InsideBlockComment = isBlockCommentStart(def.BlockCommentStart, data)
+			if def.Definition.IndentSize == UnsetValue || def.IndentSize == 0 {
+				// Check indent style even when no indent size is given.
+				err = indentStyle(def.IndentStyle, data)
+			} else {
+				err = indentStyleAndSize(def.IndentStyle, def.IndentSize, data)
 			}
 		}
 

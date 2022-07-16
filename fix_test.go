@@ -137,7 +137,7 @@ func TestFixIndentStyle(t *testing.T) { // nolint:funlen
 				t.Fatal(err)
 			}
 
-			if err := indentStyle(tc.IndentStyle, def.IndentSize, tc.File); err == nil {
+			if err := indentStyleAndSize(tc.IndentStyle, def.IndentSize, tc.File); err == nil {
 				t.Errorf("the initial file should fail")
 			}
 
@@ -156,7 +156,7 @@ func TestFixIndentStyle(t *testing.T) { // nolint:funlen
 				t.Errorf("no changes!?")
 			}
 
-			if err := indentStyle(tc.IndentStyle, def.IndentSize, result); err != nil {
+			if err := indentStyleAndSize(tc.IndentStyle, def.IndentSize, result); err != nil {
 				t.Errorf("no errors were expected, got %s", err)
 			}
 		})
