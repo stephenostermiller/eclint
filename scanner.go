@@ -2,22 +2,31 @@ package eclint
 
 import (
 	"bufio"
+	"errors"
+	"fmt"
 	"io"
 )
 
+// ErrKnownIssue represents a known issue that needs data to reproduce it.
+var ErrKnownIssue = errors.New("https://gitlab.com/greut/eclint/-/issues/new")
+
 // LineFunc is the callback for a line.
 //
-// It returns the line number starting from zero.
+// It returns the line number starting from zero, the line with the endings and whenever it the last line or not.
 type LineFunc func(int, []byte, bool) error
 
 // SplitLines works like bufio.ScanLines while keeping the line endings.
 func SplitLines(data []byte, atEOF bool) (int, []byte, error) {
 	i := 0
-	for i < len(data) {
+	length := len(data)
+
+	for i < length {
 		if data[i] == cr {
 			i++
 
-			if i < len(data) && data[i] == lf {
+			if i == length && !atEOF {
+				return 0, nil, fmt.Errorf("end of buffer, cannot check for lf. %w", ErrKnownIssue)
+			} else if data[i] == lf {
 				i++
 			}
 
@@ -44,7 +53,7 @@ func SplitLines(data []byte, atEOF bool) (int, []byte, error) {
 // ReadLines consumes the reader and emit each line via the LineFunc
 //
 // Line numbering starts at 0. Scanner is pretty smart an will reuse
-// its memory structure. This is somehing we explicitly avoid by copying
+// its memory structure. This is something we explicitly avoid by copying
 // the content to a new slice.
 func ReadLines(r io.Reader, fileSize int64, fn LineFunc) []error {
 	errs := make([]error, 0)
