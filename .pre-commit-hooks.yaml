@@ -1,5 +1,5 @@
-- id: eclint-fix
-  name: eclint-fix
-  description: Applies eclint -fix
-  entry: eclint -fix
+- id: eclint
+  name: eclint
+  description: Applies eclint
+  entry: eclint
   language: golang
