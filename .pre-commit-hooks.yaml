@@ -3,5 +3,3 @@
   description: Applies eclint -fix
   entry: eclint -fix
   language: golang
-  # require_serial: true
-  pass_filenames: false
