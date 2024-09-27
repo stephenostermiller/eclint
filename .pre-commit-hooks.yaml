@@ -1,0 +1,8 @@
+- id: eclint-fix
+  name: eclint-fix
+  description: Applies eclint -fix
+  entry: eclint -fix
+  types: [go]
+  language: golang
+  # require_serial: true
+  pass_filenames: false
