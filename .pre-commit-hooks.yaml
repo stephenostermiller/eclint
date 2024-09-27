@@ -3,3 +3,8 @@
   description: Applies eclint
   entry: eclint
   language: golang
+- id: eclint-fix
+  name: eclint-fix
+  description: Applies eclint -fix
+  entry: eclint -fix
+  language: golang
