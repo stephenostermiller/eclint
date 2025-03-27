@@ -50,7 +50,7 @@ func WalkContext(ctx context.Context, paths ...string) (<-chan string, <-chan er
 			if err != nil {
 				errChan <- err
 
-				continue
+				break
 			}
 
 			if !fi.IsDir() {
