@@ -15,10 +15,6 @@ const (
 	// some errors.
 	testdataSimple = "testdata/simple"
 )
-var (
-	testdataSimpleFile  = filepath.Join(testdataSimple, "simple.txt")
-	testdataSimpleFile2 = filepath.Join(testdataSimple, ".editorconfig")
-)
 
 func TestListFiles(t *testing.T) {
 	d := testdataSimple
@@ -48,10 +44,10 @@ outer:
 }
 
 func TestListProvidedFiles(t *testing.T) {
-	file1, file2 := testdataSimpleFile, testdataSimpleFile2
+	file := filepath.Join(testdataSimple, "simple.txt")
 
 	fs := 0
-	fsChan, errChan := eclint.ListFilesContext(context.TODO(), file1, file2)
+	fsChan, errChan := eclint.ListFilesContext(context.TODO(), file, file, file)
 
 outer:
 	for {
@@ -69,8 +65,8 @@ outer:
 		}
 	}
 
-	if fs != 2 {
-		t.Errorf("Result should have two files, got %d", fs)
+	if fs != 3 {
+		t.Errorf("Result should have three files, got %d", fs)
 	}
 }
 
