@@ -45,16 +45,18 @@ outer:
 
 func TestListProvidedFiles(t *testing.T) {
 	file := filepath.Join(testdataSimple, "simple.txt")
+	missingFile := filepath.Join(testdataSimple, "foo.txt")
 
 	fs := 0
-	fsChan, errChan := eclint.ListFilesContext(context.TODO(), file, file, file)
+	errs := 0
+	fsChan, errChan := eclint.ListFilesContext(context.TODO(), file, file, file, missingFile, file)
 
 outer:
 	for {
 		select {
 		case err, ok := <-errChan:
 			if ok && err != nil {
-				t.Fatal(err)
+				errs++
 			}
 
 		case _, ok := <-fsChan:
@@ -63,6 +65,10 @@ outer:
 			}
 			fs++
 		}
+	}
+
+	if errs != 1 {
+		t.Errorf("Result should have one error, got %d", errs)
 	}
 
 	if fs != 3 {

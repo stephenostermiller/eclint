@@ -17,9 +17,9 @@ go test:
     - go test -v ./...
       -cover -covermode atomic
       -coverprofile coverage.out
-      -json > test-report.json
+      -json | tee test-report.json
     - go tool cover -func coverage.out
-    - go list -u -m -json all > go-list.json
+    - go list -u -m -json all | tee go-list.json
   artifacts:
     paths:
       - coverage.out
