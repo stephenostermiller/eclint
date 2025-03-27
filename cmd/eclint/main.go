@@ -15,7 +15,7 @@ import (
 	"gitlab.com/greut/eclint"
 	"golang.org/x/term"
 	"k8s.io/klog/v2"
-	"k8s.io/klog/v2/klogr"
+	"k8s.io/klog/v2/textlogger"
 )
 
 var version = "dev"
@@ -35,8 +35,6 @@ func main() { //nolint:funlen
 
 	defer func() { os.Exit(retcode) }()
 
-	log := klogr.New()
-
 	defer klog.Flush()
 
 	opt := &eclint.Option{
@@ -49,28 +47,40 @@ func main() { //nolint:funlen
 		opt.Stdout = colorable.NewColorableStdout()
 	}
 
+	fs := flag.NewFlagSet("eclint", flag.ExitOnError)
+	logConfig := textlogger.NewConfig()
+	logConfig.AddFlags(fs)
+
 	// Flags
-	klog.InitFlags(nil)
-	flag.BoolVar(&flagVersion, "version", false, "print the version number")
-	flag.StringVar(&color, "color", color, `use color when printing; can be "always", "auto", or "never"`)
-	flag.BoolVar(&opt.Summary, "summary", opt.Summary, "enable the summary view")
-	flag.BoolVar(&opt.FixAllErrors, "fix", opt.FixAllErrors, "enable fixing instead of error reporting")
-	flag.BoolVar(
+	fs.BoolVar(&flagVersion, "version", false, "print the version number")
+	fs.StringVar(&color, "color", color, `use color when printing; can be "always", "auto", or "never"`)
+	fs.BoolVar(&opt.Summary, "summary", opt.Summary, "enable the summary view")
+	fs.BoolVar(&opt.FixAllErrors, "fix", opt.FixAllErrors, "enable fixing instead of error reporting")
+	fs.BoolVar(
 		&opt.ShowAllErrors,
 		"show_all_errors",
 		opt.ShowAllErrors,
 		fmt.Sprintf("display all errors for each file (otherwise %d are kept)", opt.ShowErrorQuantity),
 	)
-	flag.IntVar(
+	fs.IntVar(
 		&opt.ShowErrorQuantity,
 		"show_error_quantity",
 		opt.ShowErrorQuantity,
 		"display only the first n errors (0 means all)",
 	)
-	flag.StringVar(&opt.Exclude, "exclude", opt.Exclude, "paths to exclude")
-	flag.StringVar(&cpuprofile, "cpuprofile", cpuprofile, "write cpu profile to `file`")
-	flag.StringVar(&memprofile, "memprofile", memprofile, "write mem profile to `file`")
-	flag.Parse()
+	fs.StringVar(&opt.Exclude, "exclude", opt.Exclude, "paths to exclude")
+	fs.StringVar(&cpuprofile, "cpuprofile", cpuprofile, "write cpu profile to `file`")
+	fs.StringVar(&memprofile, "memprofile", memprofile, "write mem profile to `file`")
+
+	if err := fs.Parse(os.Args[1:]); err != nil {
+		fmt.Fprint(os.Stderr, err.Error())
+
+		retcode = 1
+
+		return
+	}
+
+	log := textlogger.NewLogger(logConfig)
 
 	if flagVersion {
 		fmt.Fprintf(opt.Stdout, "eclint %s\n", version)
