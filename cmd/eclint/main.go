@@ -132,7 +132,7 @@ func main() { //nolint:funlen
 
 	ctx := logr.NewContext(context.Background(), log)
 
-	c, err := processArgs(ctx, opt, flag.Args())
+	c, err := processArgs(ctx, opt, fs.Args())
 	if err != nil {
 		log.Error(err, "linting failure")
 

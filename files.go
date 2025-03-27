@@ -57,7 +57,7 @@ func WalkContext(ctx context.Context, paths ...string) (<-chan string, <-chan er
 				select {
 				case filesChan <- path:
 				case <-ctx.Done():
-					errChan <- fmt.Errorf("walking dir got interrupted: %w", ctx.Err())
+					errChan <- fmt.Errorf("file %q analysis got interrupted: %w", path, ctx.Err())
 
 					return
 				}
