@@ -1,4 +1,4 @@
-image: golang:1.20-bookworm
+image: golang:1.23-bookworm
 
 variables:
   NANCY_VERSION: v1.0
@@ -34,7 +34,7 @@ eclint:
 
 golangci-lint:
   stage: lint
-  image: golangci/golangci-lint
+  image: golangci/golangci-lint:v1.64
   script:
     - golangci-lint run ./...
     - golangci-lint run -v ./...
@@ -50,7 +50,7 @@ nancy:
   needs:
     - go test
   script:
-    - cat go-list.json | nancy --quiet
+    - cat go-list.json | nancy sleuth --quiet
 
 sonarcloud check:
   stage: check
@@ -86,4 +86,4 @@ goreleaser snapshot:
     DOCKER_HOST: tcp://docker:2375
     GIT_DEPTH: 0
   script:
-    - goreleaser --snapshot --skip-sign
+    - goreleaser release --snapshot --skip=sign

@@ -10,20 +10,14 @@ linters-settings:
 linters:
   enable-all: true
   disable:
-    - deadcode
+    - copyloopvar
+    - intrange
+    - err113
+    - mnd
     - depguard
-    - exhaustivestruct
     - exhaustruct
-    - golint
-    - gomnd
-    - ifshort
-    - interfacer
-    - maligned
-    - nosnakecase
-    - scopelint
-    - structcheck
-    - varcheck
     - varnamelen
+    - tenv
   fast: false
 
 issues:
