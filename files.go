@@ -46,14 +46,26 @@ func WalkContext(ctx context.Context, paths ...string) (<-chan string, <-chan er
 		defer close(errChan)
 
 		for _, path := range paths {
-			// shortcircuit files
-			if fi, err := os.Stat(path); err == nil && !fi.IsDir() {
-				filesChan <- path
+			fi, err := os.Stat(path)
+			if err != nil {
+				errChan <- err
 
-				break
+				continue
 			}
 
-			err := fs.WalkDir(os.DirFS(path), ".", func(filename string, _ fs.DirEntry, err error) error {
+			if !fi.IsDir() {
+				select {
+				case filesChan <- path:
+				case <-ctx.Done():
+					errChan <- fmt.Errorf("walking dir got interrupted: %w", ctx.Err())
+
+					return
+				}
+
+				continue
+			}
+
+			err = fs.WalkDir(os.DirFS(path), ".", func(filename string, _ fs.DirEntry, err error) error {
 				if err != nil {
 					return err
 				}

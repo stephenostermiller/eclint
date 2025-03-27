@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"gitlab.com/greut/eclint"
@@ -13,6 +14,10 @@ const (
 	// testdataSimple contains a sample editorconfig directory with
 	// some errors.
 	testdataSimple = "testdata/simple"
+)
+var (
+	testdataSimpleFile  = filepath.Join(testdataSimple, "simple.txt")
+	testdataSimpleFile2 = filepath.Join(testdataSimple, ".editorconfig")
 )
 
 func TestListFiles(t *testing.T) {
@@ -39,6 +44,33 @@ outer:
 
 	if fs != 5 {
 		t.Errorf("%s should have five files, got %d", d, fs)
+	}
+}
+
+func TestListProvidedFiles(t *testing.T) {
+	file1, file2 := testdataSimpleFile, testdataSimpleFile2
+
+	fs := 0
+	fsChan, errChan := eclint.ListFilesContext(context.TODO(), file1, file2)
+
+outer:
+	for {
+		select {
+		case err, ok := <-errChan:
+			if ok && err != nil {
+				t.Fatal(err)
+			}
+
+		case _, ok := <-fsChan:
+			if !ok {
+				break outer
+			}
+			fs++
+		}
+	}
+
+	if fs != 2 {
+		t.Errorf("Result should have two files, got %d", fs)
 	}
 }
 
