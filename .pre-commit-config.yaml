@@ -1,0 +1,16 @@
+repos:
+  - repo: local
+    hooks:
+      - id: eclint
+        name: Run eclint
+        entry: eclint
+        language: golang
+      - id: eclint-fix
+        name: Run eclint -fix
+        entry: eclint -fix
+        language: golang
+
+exclude: |
+  (?x)(
+    ^testdata/
+  )
