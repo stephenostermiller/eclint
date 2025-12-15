@@ -103,7 +103,7 @@ func indentStyle(style string, size int, data []byte) error {
 		return fmt.Errorf("%w: %d is an invalid value of indent_size, want a number or unset", ErrConfiguration, size)
 	}
 
-	for i := 0; i < len(data); i++ {
+	for i := range len(data) {
 		if data[i] == c {
 			continue
 		}
@@ -176,7 +176,7 @@ func checkTrimTrailingWhitespace(data []byte) error {
 
 // isBlockCommentStart tells you when a block comment started on this line.
 func isBlockCommentStart(start []byte, data []byte) bool {
-	for i := 0; i < len(data); i++ {
+	for i := range len(data) {
 		if data[i] == space || data[i] == tab {
 			continue
 		}
@@ -229,7 +229,7 @@ func MaxLineLength(maxLength int, tabWidth int, data []byte) error {
 	length := 0
 	breakingPosition := 0
 
-	for i := 0; i < len(data); i++ {
+	for i := range len(data) {
 		if data[i] == cr || data[i] == lf {
 			break
 		}

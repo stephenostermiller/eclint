@@ -36,8 +36,6 @@ func TestFixEndOfLine(t *testing.T) { //nolint:gocognit
 	ctx := context.TODO()
 
 	for _, tc := range tests {
-		tc := tc
-
 		file := bytes.Join(tc.Lines, []byte("\n"))
 		fileSize := int64(len(file))
 
@@ -131,8 +129,6 @@ func TestFixIndentStyle(t *testing.T) {
 	ctx := context.TODO()
 
 	for _, tc := range tests {
-		tc := tc
-
 		fileSize := int64(len(tc.File))
 
 		t.Run(tc.Name, func(t *testing.T) {
@@ -209,8 +205,6 @@ func TestFixTrimTrailingWhitespace(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		tc := tc
-
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
 
@@ -252,7 +246,7 @@ func TestFixInsertFinalNewline(t *testing.T) {
 		for _, insertFinalNewlineVariant := range insertFinalNewlineVariants {
 			for newlinesAtEOL := range newlinesAtEOLVariants {
 				file := singleLineFile
-				for i := 0; i < newlinesAtEOL; i++ {
+				for range newlinesAtEOL {
 					file = append(file, eolVariant...)
 				}
 
@@ -277,7 +271,7 @@ func TestFixInsertFinalNewline(t *testing.T) {
 		for _, insertFinalNewlineVariant := range insertFinalNewlineVariants {
 			for newlinesAtEOL := range newlinesAtEOLVariants {
 				file := multilineFile
-				for i := 0; i < newlinesAtEOL; i++ {
+				for range newlinesAtEOL {
 					file = append(file, eolVariant...)
 				}
 
@@ -309,8 +303,6 @@ func TestFixInsertFinalNewline(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		tc := tc
-
 		t.Run("TestFixInsertFinalNewline", func(t *testing.T) {
 			t.Parallel()
 

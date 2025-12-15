@@ -14,7 +14,8 @@ type LineFunc func(int, []byte, bool) error
 func SplitLines(data []byte, atEOF bool) (int, []byte, error) {
 	i := 0
 	for i < len(data) {
-		if data[i] == cr {
+		switch data[i] {
+		case cr:
 			i++
 
 			if i < len(data) && !atEOF {
@@ -27,7 +28,7 @@ func SplitLines(data []byte, atEOF bool) (int, []byte, error) {
 			}
 
 			return i, data[0:i], nil
-		} else if data[i] == lf {
+		case lf:
 			i++
 
 			return i, data[0:i], nil

@@ -1,7 +1,6 @@
-image: golang:1.23-bookworm
+image: golang:1.25-trixie
 
 variables:
-  NANCY_VERSION: v1.0
   GIT_DEPTH: "0"
 
 stages:
@@ -34,23 +33,15 @@ eclint:
 
 golangci-lint:
   stage: lint
-  image: golangci/golangci-lint:v1.64
+  image: golangci/golangci-lint:v2.7
   script:
     - golangci-lint run ./...
     - golangci-lint run -v ./...
       --issues-exit-code 0
-      --out-format checkstyle > report.xml
+      --output.checkstyle.path report.xml
   artifacts:
     paths:
       - report.xml
-
-nancy:
-  stage: check
-  image: sonatypecommunity/nancy:${NANCY_VERSION}-alpine
-  needs:
-    - go test
-  script:
-    - cat go-list.json | nancy sleuth --quiet
 
 sonarcloud check:
   stage: check
