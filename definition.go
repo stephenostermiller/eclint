@@ -15,6 +15,7 @@ var ErrNotImplemented = errors.New("not implemented yet, PRs are welcome")
 // definition contains the fields that aren't native to EditorConfig.Definition.
 type definition struct {
 	editorconfig.Definition
+
 	BlockCommentStart  []byte
 	BlockComment       []byte
 	BlockCommentEnd    []byte

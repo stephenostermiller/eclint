@@ -71,7 +71,6 @@ func TestProbeCharsetOfBinary(t *testing.T) {
 	ctx := context.TODO()
 
 	for _, tc := range tests {
-		tc := tc
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
 
@@ -118,7 +117,6 @@ func TestProbeCharsetOfBinaryFailure(t *testing.T) {
 	ctx := context.TODO()
 
 	for _, tc := range tests {
-		tc := tc
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
 
@@ -157,7 +155,6 @@ func TestProbeCharsetOfBinaryForBinary(t *testing.T) {
 	ctx := context.TODO()
 
 	for _, tc := range tests {
-		tc := tc
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
 
