@@ -10,6 +10,38 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
+func TestFixEndOfLineUnset(t *testing.T) {
+	t.Parallel()
+
+	file := []byte("A file\nWith many lines\n")
+	fileSize := int64(len(file))
+
+	def, err := newDefinition(&editorconfig.Definition{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r := bytes.NewReader(file)
+
+	out, fixed, err := fix(context.TODO(), r, fileSize, "utf-8", def)
+	if err != nil {
+		t.Fatalf("no error expected, got %s", err)
+	}
+
+	if fixed {
+		t.Error("file should not have been fixed")
+	}
+
+	result, err := io.ReadAll(out)
+	if err != nil {
+		t.Fatalf("cannot read result %s", err)
+	}
+
+	if !cmp.Equal(file, result) {
+		t.Errorf("diff %s", cmp.Diff(file, result))
+	}
+}
+
 func TestFixEndOfLine(t *testing.T) { //nolint:gocognit
 	tests := []struct {
 		Name  string
