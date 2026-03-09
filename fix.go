@@ -181,7 +181,8 @@ func fix( //nolint:funlen
 			fixed = fixed || f
 		}
 
-		if def.EndOfLine != "" && !isEOF {
+		hasLineEnding := len(data) > 0 && (data[len(data)-1] == cr || data[len(data)-1] == lf)
+		if def.EndOfLine != "" && (!isEOF || hasLineEnding) {
 			data, f = fixEndOfLine(data, eol)
 			fixed = fixed || f
 		}
