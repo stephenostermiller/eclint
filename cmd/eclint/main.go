@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -226,6 +227,14 @@ func processArgs(ctx context.Context, opt *eclint.Option, args []string) (int, e
 			// Linting vs Fixing
 			if !opt.FixAllErrors {
 				errs := eclint.LintWithDefinition(ctx, def, filename)
+
+				// Files from git ls-files may have been deleted without staging.
+				if len(args) == 0 && len(errs) == 1 && errors.Is(errs[0], os.ErrNotExist) {
+					log.V(2).Info("skipped missing file")
+
+					continue
+				}
+
 				c += len(errs)
 
 				if err := eclint.PrintErrors(ctx, opt, filename, errs); err != nil {
@@ -235,6 +244,13 @@ func processArgs(ctx context.Context, opt *eclint.Option, args []string) (int, e
 				}
 			} else {
 				err := eclint.FixWithDefinition(ctx, def, filename)
+
+				if len(args) == 0 && errors.Is(err, os.ErrNotExist) {
+					log.V(2).Info("skipped missing file")
+
+					continue
+				}
+
 				if err != nil {
 					log.Error(err, "fixing errors failure")
 
