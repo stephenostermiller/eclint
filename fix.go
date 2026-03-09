@@ -210,15 +210,19 @@ func fix( //nolint:funlen
 
 // fixEndOfLine replaces any non eol suffix by the given one.
 func fixEndOfLine(data []byte, eol []byte) ([]byte, bool) {
-	fixed := false
+	needsFix := !bytes.HasSuffix(data, eol)
 
-	if !bytes.HasSuffix(data, eol) {
-		fixed = true
+	// A CRLF line has suffix LF, so check explicitly.
+	if !needsFix && len(eol) == 1 && eol[0] == lf {
+		needsFix = bytes.HasSuffix(data, []byte{cr, lf})
+	}
+
+	if needsFix {
 		data = bytes.TrimRight(data, "\r\n")
 		data = append(data, eol...)
 	}
 
-	return data, fixed
+	return data, needsFix
 }
 
 // fixTabAndSpacePrefix replaces any `x` by `c` in the given `data`.
