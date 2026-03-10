@@ -181,9 +181,8 @@ func fix( //nolint:funlen
 			fixed = fixed || f
 		}
 
-		hasLineEnding := len(data) > 0 && (data[len(data)-1] == cr || data[len(data)-1] == lf)
-		if def.EndOfLine != "" && (!isEOF || hasLineEnding) {
-			data, f = fixEndOfLine(data, eol)
+		if def.EndOfLine != "" {
+			data, f = fixEndOfLine(data, eol, isEOF)
 			fixed = fixed || f
 		}
 
@@ -210,7 +209,13 @@ func fix( //nolint:funlen
 }
 
 // fixEndOfLine replaces any non eol suffix by the given one.
-func fixEndOfLine(data []byte, eol []byte) ([]byte, bool) {
+// On the EOF line, only fix if the line already has a line ending
+// (to not interfere with insert_final_newline).
+func fixEndOfLine(data []byte, eol []byte, isEOF bool) ([]byte, bool) {
+	if isEOF && (len(data) == 0 || (data[len(data)-1] != cr && data[len(data)-1] != lf)) {
+		return data, false
+	}
+
 	needsFix := !bytes.HasSuffix(data, eol)
 
 	// A CRLF line has suffix LF, so check explicitly.

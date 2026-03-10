@@ -225,7 +225,7 @@ func processArgs(ctx context.Context, opt *eclint.Option, args []string) (int, e
 			}
 
 			// Linting vs Fixing
-			if !opt.FixAllErrors {
+			if !opt.FixAllErrors { //nolint:nestif
 				errs := eclint.LintWithDefinition(ctx, def, filename)
 
 				// Files from git ls-files may have been deleted without staging.
