@@ -26,7 +26,6 @@ func TestEndOfLine(t *testing.T) {
 		},
 	}
 	for _, tc := range tests {
-		tc := tc
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
 
@@ -83,13 +82,13 @@ func TestEndOfLineFailures(t *testing.T) {
 		},
 	}
 	for _, tc := range tests {
-		tc := tc
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
 
 			err := endOfLine(tc.EndOfLine, tc.Line)
 
 			var ve ValidationError
+
 			ok := errors.As(err, &ve)
 
 			if tc.Position >= 0 {
@@ -133,7 +132,6 @@ func TestTrimTrailingWhitespace(t *testing.T) {
 		},
 	}
 	for _, tc := range tests {
-		tc := tc
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
 
@@ -160,7 +158,6 @@ func TestTrimTrailingWhitespaceFailure(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		tc := tc
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
 
@@ -207,7 +204,6 @@ func TestIndentStyle(t *testing.T) {
 		},
 	}
 	for _, tc := range tests {
-		tc := tc
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
 
@@ -259,7 +255,6 @@ func TestIndentStyleFailure(t *testing.T) {
 		},
 	}
 	for _, tc := range tests {
-		tc := tc
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
 
@@ -286,7 +281,6 @@ func TestCheckBlockComment(t *testing.T) {
 		},
 	}
 	for _, tc := range tests {
-		tc := tc
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
 
@@ -339,11 +333,10 @@ func TestMaxLineLength(t *testing.T) {
 			Name:          "VMWare Inc, Globalization Team super string",
 			MaxLineLength: 17,
 			TabWidth:      0,
-			Line:          []byte("表ポあA鷗ŒéＢ逍Üßªąñ丂㐀𠀀\r"),
+			Line:          []byte("表ポあA鷗ŒéＢ逍Üßªąñ丂㐀𠀀\r"), //nolint: gosmopolitan
 		},
 	}
 	for _, tc := range tests {
-		tc := tc
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
 
@@ -375,7 +368,6 @@ func TestMaxLineLengthFailure(t *testing.T) {
 		},
 	}
 	for _, tc := range tests {
-		tc := tc
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
 

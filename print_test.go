@@ -47,8 +47,6 @@ func TestPrintErrors(t *testing.T) {
 	ctx := context.TODO()
 
 	for _, tc := range tests {
-		tc := tc
-
 		// Test the nominal case
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()

@@ -34,6 +34,7 @@ outer:
 			if !ok {
 				break outer
 			}
+
 			fs++
 		}
 	}
@@ -63,6 +64,7 @@ outer:
 			if !ok {
 				break outer
 			}
+
 			fs++
 		}
 	}
@@ -87,18 +89,14 @@ func TestListFilesNoArgs(t *testing.T) {
 	}
 
 	defer func() {
-		if err := os.Chdir(cwd); err != nil {
-			t.Fatal(err)
-		}
+		t.Chdir(cwd)
 	}()
 
-	err = os.Chdir(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	t.Chdir(d)
 
 	fs := 0
 	fsChan, errChan := eclint.ListFilesContext(context.TODO())
+
 outer:
 	for {
 		select {
@@ -110,6 +108,7 @@ outer:
 			if !ok {
 				break outer
 			}
+
 			fs++
 		}
 	}
@@ -133,15 +132,10 @@ func TestListFilesNoGit(t *testing.T) {
 	}
 
 	defer func() {
-		if err := os.Chdir(cwd); err != nil {
-			t.Fatal(err)
-		}
+		t.Chdir(cwd)
 	}()
 
-	err = os.Chdir(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	t.Chdir(d)
 
 	_, errChan := eclint.ListFilesContext(context.TODO())
 
@@ -164,6 +158,7 @@ outer:
 			if !ok {
 				break outer
 			}
+
 			fs++
 		}
 	}
@@ -190,6 +185,7 @@ outer:
 			if !ok {
 				break outer
 			}
+
 			fs++
 		}
 	}
@@ -218,6 +214,7 @@ outer:
 			if !ok {
 				break outer
 			}
+
 			fs++
 		}
 	}

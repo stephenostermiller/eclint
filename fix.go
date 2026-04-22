@@ -51,7 +51,7 @@ func FixWithDefinition(ctx context.Context, d *editorconfig.Definition, filename
 	}
 
 	// XXX keep mode as is.
-	fp, err := os.OpenFile(filename, os.O_WRONLY|os.O_TRUNC, mode) //nolint:nosnakecase
+	fp, err := os.OpenFile(filename, os.O_WRONLY|os.O_TRUNC, mode)
 	if err != nil {
 		return fmt.Errorf("cannot open %s using %s: %w", filename, mode, err)
 	}
@@ -260,7 +260,7 @@ func fixTrailingWhitespace(data []byte) ([]byte, bool) {
 	// u -> v is the range to clean
 	u := len(data)
 
-	v := u //nolint: ifshort
+	v := u
 
 outer:
 	for i >= 0 {
