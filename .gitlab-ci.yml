@@ -33,7 +33,7 @@ eclint:
 
 golangci-lint:
   stage: lint
-  image: golangci/golangci-lint:v2.7
+  image: golangci/golangci-lint:v2.11
   script:
     - golangci-lint run ./...
     - golangci-lint run -v ./...

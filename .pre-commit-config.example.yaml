@@ -1,0 +1,6 @@
+repo:
+  - repo: https://gitlab.com/greut/eclint
+    rev: v0.5.2
+    hooks:
+      # `eclint` is also available if you do not want changes applied to your files.
+      - id: eclint-fix
