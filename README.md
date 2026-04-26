@@ -30,15 +30,8 @@ $ eclint -exclude "testdata/**/*"
 ```
 
 ### As a pre-commit hook
-You can auto-fix your files using the following hook in your `.pre-commit-config.yaml`
-```yaml
-repo:
-  - repo: https://gitlab.com/greut/eclint
-    rev: v0.5.2
-    hooks:
-        # `eclint` is also available if you do not want changes applied to your files.
-      - id: eclint-fix
-```
+
+You can auto-fix your files using the following hook in your [`.pre-commit-config.yaml`](./.pre-commit-config.example.yaml).
 
 ## Features
 
