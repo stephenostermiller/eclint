@@ -10,6 +10,109 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
+func TestFixEndOfLineUnset(t *testing.T) {
+	t.Parallel()
+
+	file := []byte("A file\nWith many lines\n")
+	fileSize := int64(len(file))
+
+	def, err := newDefinition(&editorconfig.Definition{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r := bytes.NewReader(file)
+
+	out, fixed, err := fix(context.TODO(), r, fileSize, "utf-8", def)
+	if err != nil {
+		t.Fatalf("no error expected, got %s", err)
+	}
+
+	if fixed {
+		t.Error("file should not have been fixed")
+	}
+
+	result, err := io.ReadAll(out)
+	if err != nil {
+		t.Fatalf("cannot read result %s", err)
+	}
+
+	if !cmp.Equal(file, result) {
+		t.Errorf("diff %s", cmp.Diff(file, result))
+	}
+}
+
+func TestFixEndOfLineLastLine(t *testing.T) {
+	t.Parallel()
+
+	file := []byte("A file\r\nWith many lines\r\n")
+	fileSize := int64(len(file))
+
+	def, err := newDefinition(&editorconfig.Definition{
+		EndOfLine: editorconfig.EndOfLineLf,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r := bytes.NewReader(file)
+
+	out, fixed, err := fix(context.TODO(), r, fileSize, "utf-8", def)
+	if err != nil {
+		t.Fatalf("no error expected, got %s", err)
+	}
+
+	if !fixed {
+		t.Error("file should have been fixed")
+	}
+
+	result, err := io.ReadAll(out)
+	if err != nil {
+		t.Fatalf("cannot read result %s", err)
+	}
+
+	expected := []byte("A file\nWith many lines\n")
+	if !cmp.Equal(expected, result) {
+		t.Errorf("last line EOL was not fixed: %s", cmp.Diff(expected, result))
+	}
+}
+
+func TestFixEndOfLineCRLFtoLF(t *testing.T) {
+	t.Parallel()
+
+	// Three lines so the middle line (not EOF) gets its CRLF fixed.
+	file := []byte("A file\r\nWith many lines\r\nAnd more\r\n")
+	fileSize := int64(len(file))
+
+	def, err := newDefinition(&editorconfig.Definition{
+		EndOfLine: editorconfig.EndOfLineLf,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r := bytes.NewReader(file)
+
+	out, fixed, err := fix(context.TODO(), r, fileSize, "utf-8", def)
+	if err != nil {
+		t.Fatalf("no error expected, got %s", err)
+	}
+
+	if !fixed {
+		t.Error("file should have been fixed")
+	}
+
+	result, err := io.ReadAll(out)
+	if err != nil {
+		t.Fatalf("cannot read result %s", err)
+	}
+
+	// Non-EOF lines should have CRLF replaced with LF.
+	if bytes.Contains(result[:len(result)-2], []byte{cr}) {
+		t.Errorf("CRLF was not replaced with LF: %q", result)
+	}
+}
+
 func TestFixEndOfLine(t *testing.T) { //nolint:gocognit
 	tests := []struct {
 		Name  string
