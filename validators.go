@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"runtime"
 
 	"github.com/editorconfig/editorconfig-core-go/v2"
 )
@@ -46,6 +47,15 @@ func (e ValidationError) Error() string {
 
 // endOfLines checks the line ending.
 func endOfLine(eol string, data []byte) error {
+	// Handle auto: choose platform-specific default
+	if eol == "auto" {
+		if runtime.GOOS == "windows" {
+			eol = editorconfig.EndOfLineCrLf
+		} else {
+			eol = editorconfig.EndOfLineLf
+		}
+	}
+
 	switch eol {
 	case editorconfig.EndOfLineLf:
 		if !bytes.HasSuffix(data, []byte{lf}) || bytes.HasSuffix(data, []byte{cr, lf}) {
@@ -69,7 +79,7 @@ func endOfLine(eol string, data []byte) error {
 			}
 		}
 	default:
-		return fmt.Errorf("%w: %q is an invalid value for eol, want cr, crlf, or lf", ErrConfiguration, eol)
+		return fmt.Errorf("%w: %q is an invalid value for eol, want cr, crlf, lf, or auto", ErrConfiguration, eol)
 	}
 
 	return nil

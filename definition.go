@@ -3,6 +3,7 @@ package eclint
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -91,7 +92,17 @@ func newDefinition(d *editorconfig.Definition) (*definition, error) { //nolint:c
 
 // EOL returns the byte value of the given definition.
 func (def *definition) EOL() ([]byte, error) {
-	switch def.EndOfLine {
+	eol := def.EndOfLine
+	// Handle auto: choose platform-specific default
+	if eol == "auto" {
+		if runtime.GOOS == "windows" {
+			eol = editorconfig.EndOfLineCrLf
+		} else {
+			eol = editorconfig.EndOfLineLf
+		}
+	}
+
+	switch eol {
 	case editorconfig.EndOfLineCr:
 		return []byte{cr}, nil
 	case editorconfig.EndOfLineCrLf:

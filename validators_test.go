@@ -2,6 +2,7 @@ package eclint
 
 import (
 	"errors"
+	"runtime"
 	"testing"
 )
 
@@ -104,6 +105,38 @@ func TestEndOfLineFailures(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestEndOfLineAuto(t *testing.T) {
+	t.Run("auto uses CRLF on Windows", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			var testLine []byte
+			t.Parallel()
+
+			testLine = []byte("\r\n")
+			err := endOfLine("auto", testLine)
+			if err != nil {
+				t.Errorf("auto on Windows should accept CRLF, got error: %v", err)
+			}
+		} else {
+			t.Skip("test only runs on Windows")
+		}
+	})
+
+	t.Run("auto uses LF on non-Windows", func(t *testing.T) {
+		if runtime.GOOS != "windows" {
+			var testLine []byte
+			t.Parallel()
+
+			testLine = []byte("\n")
+			err := endOfLine("auto", testLine)
+			if err != nil {
+				t.Errorf("auto on non-Windows should accept LF, got error: %v", err)
+			}
+		} else {
+			t.Skip("test only runs on non-Windows platforms")
+		}
+	})
 }
 
 func TestTrimTrailingWhitespace(t *testing.T) {
